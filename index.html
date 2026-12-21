@@ -5274,12 +5274,14 @@ function drawRoundCard() {
   const el = $("netround"); if (!el) return;
   const room = ON.room || {}, seats = ON.seats || [], ready = s => seatReady(s, room);
   const pend = pendingUserFixtures(st);
-  el.innerHTML = `<div class="h">Rodada ${st.round + 1} · sala ${esc(ON.code)}</div>
+  const html = `<div class="h">Rodada ${st.round + 1} · sala ${esc(ON.code)}</div>
     ${pend.length ? pend.map(fx => `<div class="mute">${esc(fxLabel(st, fx))}</div><div class="fx"><div class="tm clk" data-club="${fx.h}">${badge(club(fx.h), 54)}${esc(club(fx.h).name)}</div><div class="vs">×</div><div class="tm clk" data-club="${fx.a}">${badge(club(fx.a), 54)}${esc(club(fx.a).name)}</div></div>`).join("") : `<p class="mute">Sem jogo seu nesta rodada. As outras competições seguem.</p>`}
     <p class="mute" style="margin:4px 0 10px">Arrume escalação, tática e mercado. Quando terminar, aperte Pronto: o jogo começa quando todos estiverem prontos.</p>
     <div class="row" style="justify-content:center"><button class="gold" id="netready">Pronto, ir para o jogo</button></div>
     <ul class="seats mini">${seats.map(s => seatRow(s, ready(s) ? "ok" : "wait")).join("")}</ul>
     <div class="row" style="justify-content:flex-end">${hostTools()}<button class="ghost sm" id="netleave">Sair da sala</button></div>`;
+  // só redesenha quando algo mudou (senão o botão some no meio do toque)
+  const key = html.replace(/"k\d+"|#k\d+\)/g, ""); if (el._h === key && $("netready")) return; el._h = key; el.innerHTML = html;
   bindSeatTools(el);
   $("netready").onclick = () => setReady(true);
   $("netleave").onclick = () => confirmBox("Sair da sala? Você pode voltar depois pelo botão na tela inicial.", leaveOnline);
