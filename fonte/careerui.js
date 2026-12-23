@@ -121,7 +121,7 @@ function showOwnSquad() {
 }
 // linha de status do modo carreira na tela inicial do jogo
 function careerLine() {
-  if (!isCareer(st)) return "";
+  if (!isCareer(st)) return ON ? "" : `<p class="mute" style="margin:6px 0 0">⚽ Técnico do ${esc(club(st.userClub).name)} · <a href="#" id="resign">pedir demissão</a></p>`;
   if (isPresidente(st)) { const K = st.coachP && COACH_KIND[st.coachP.kind]; return `<p class="mute" style="margin:6px 0 0">💼 Presidente · mandato até ${st.mandate ? st.mandate.until : "-"} · aprovação do conselho ${st.board.conf}% · técnico: ${K ? `${esc(K.name)} ${"★".repeat(st.coachP.q)}` : "nenhum"} <a href="#" id="chchg">trocar</a> · <a href="#" id="resign">renunciar</a></p>`; }
   if (isTecnico(st)) return `<p class="mute" style="margin:6px 0 0">📋 Carreira de técnico · verba para contratações: <b>${money(st.tBudget || 0)}</b>${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""} · <a href="#" id="resign">pedir demissão</a></p>`;
   return `<p class="mute" style="margin:6px 0 0">🛡️ Meu clube${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""}</p>`;

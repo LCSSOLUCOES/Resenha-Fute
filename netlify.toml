@@ -4,6 +4,6 @@
   command = ""
 
 [[headers]]
-  for = "/index.html"
+  for = "/*"
   [headers.values]
     Cache-Control = "no-cache"

@@ -1568,7 +1568,7 @@ function recalc(st, m) {
   const th = str(sh), ta = str(sa);
   th.def += MARK_FX[sh.mark || "mod"].def; ta.def += MARK_FX[sa.mark || "mod"].def;
   const moral = s => { const M = s.user && mgrData(st, s.id); return M && M.mood ? (M.mood.elenco - 55) / 25 + ((M.inv && M.inv.tec) || 1) * 0.35 - 0.35 : 0; }; [[th, sh], [ta, sa]].forEach(([t, s]) => { const b = moral(s); t.att += b; t.def += b; t.mid += b; });
-  [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const cap = captainOf(st, cid, s.on); s.cap = cap; if (cap) { const b = 0.6 + ((st.players[cap].tr || []).includes("Liderança") ? 0.6 : 0); t.att += b; t.def += b; t.mid += b; } });
+  [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const cap = s.capSet && s.on.includes(s.capSet) ? s.capSet : captainOf(st, cid, s.on); s.cap = cap; if (cap) { const b = 0.6 + ((st.players[cap].tr || []).includes("Liderança") ? 0.6 : 0); t.att += b; t.def += b; t.mid += b; } });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const M = s.user && mgrData(st, s.id); if (M && M.mode === "presidente" && M.coachP) { const b = (M.coachP.q - 3) * 0.6; t.att += b; t.def += b; t.mid += b; } else if (M && M.mode === "presidente") { t.att -= 1.5; t.def -= 1.5; t.mid -= 1.5; } });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const f = styleFx(st, s, s.sty); t.att += f.att; t.def += f.def; t.mid += f.mid; s.sfx = f; });
   m.th = th; m.ta = ta;
@@ -1680,12 +1680,14 @@ function dispMin(m, raw) {
 // cobrador: o escolhido pelo técnico (se estiver em campo), senão quem tem "Pênalti" ou o melhor atacante/meia
 function penTaker(st, m, id) {
   const s = m.S[id], M = mgrData(st, id), on = s.on.map(x => st.players[x]);
+  if (s.penSet && s.on.includes(s.penSet)) return st.players[s.penSet];
   if (M && M.penTaker && s.on.includes(M.penTaker)) return st.players[M.penTaker];
   return on.filter(p => p.p !== "G").sort((a, b) => ((b.tr || []).includes("Pênalti") ? 8 : 0) + b.f + (b.p === "F" ? 2 : 0) - (((a.tr || []).includes("Pênalti") ? 8 : 0) + a.f + (a.p === "F" ? 2 : 0)))[0] || on[0];
 }
 // cobrador de falta: o escolhido (se estiver em campo) ou quem chuta melhor de longe
 function fkTaker(st, m, id) {
   const s = m.S[id], M = mgrData(st, id), on = s.on.map(x => st.players[x]);
+  if (s.fkSet && s.on.includes(s.fkSet)) return st.players[s.fkSet];
   if (M && M.fkTaker && s.on.includes(M.fkTaker)) return st.players[M.fkTaker];
   const sc = p => ((p.tr || []).includes("Chute de longe") ? 8 : 0) + ((p.tr || []).includes("Armação") ? 3 : 0) + p.f + (p.p === "M" ? 2 : 0);
   return on.filter(p => p.p !== "G").sort((a, b) => sc(b) - sc(a))[0] || on[0];

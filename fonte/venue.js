@@ -5,7 +5,13 @@ const STADIUM = { fla: "Maracanã", flu: "Maracanã", vas: "São Januário", bot
   cui: "Arena Pantanal", spt: "Ilha do Retiro", nau: "Aflitos", scz: "Arruda", cha: "Arena Condá", cri: "Heriberto Hülse", ava: "Ressacada", fig: "Orlando Scarpelli",
   pon: "Moisés Lucarelli", gua: "Brinco de Ouro", lon: "Estádio do Café", rem: "Baenão", pay: "Curuzu", crb: "Rei Pelé", abc: "Frasqueirão", bfs: "Santa Cruz", fer: "Fonte Luminosa",
   ope: "Germano Krüger", itu: "Novelli Júnior", vrd: "Raulino de Oliveira", ypi: "Colosso da Lagoa", cax: "Centenário", bru: "Augusto Bauer", ama: "Carlos Zamith" };
-function stadiumName(c) { return (!c.own && STADIUM[c.id]) || c.stadName || `Estádio do ${c.name}`; }
+// vale onde o clube de fato mandou os jogos (ESPN); a lista curta só corrige acentos ou cobre quem a ESPN não tem
+function stadiumName(c) {
+  if (c.own) return c.stadName || `Estádio do ${c.name}`;
+  const real = STADIUM_REAL[c.id], cur = STADIUM[c.id], nz = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^estadio (do |de |da )?/, "");
+  if (real && cur && nz(real).includes(nz(cur))) return cur;
+  return real || cur || `Estádio do ${c.name}`;
+}
 // fx: partida do seu clube; devolve uma linha com mando, estádio, público e renda estimados
 function venueInfo(fx) {
   const me = st.userClub, H = club(fx.h), home = fx.h === me, A = club(fx.a);

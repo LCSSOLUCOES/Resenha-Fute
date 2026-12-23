@@ -384,6 +384,8 @@ function liveMatch(fx) {
   SFX.startAmb(); SFX.fx("kickoff"); sfxBtn(); speedBtns(); ["mslow2"].forEach(id => $(id) && ($(id).style.display = ""));
   $("mlabel").textContent = fxLabel(st, fx) + (fx.kind === "K" && fx.leg === 1 ? ` · ida ${fx.agg[1]}×${fx.agg[0]}` : "");
   $("mh").innerHTML = badge(club(h), 54) + esc(club(h).name); $("ma").innerHTML = badge(club(a), 54) + esc(club(a).name);
+  // tocar no escudo para o jogo e abre substituições/táticas (o que mudar vale só para esta partida)
+  ["mh", "ma"].forEach(id => { const el = $(id); el.style.cursor = coachCtl() ? "pointer" : ""; el.title = coachCtl() ? "Toque no escudo para parar o jogo e mexer no time" : ""; el.onclick = () => { if (live && !live.replay && live.m && !live.m.done && coachCtl() && $("mtac").style.display === "none") openTactics("Jogo parado. O que você mudar agora vale só para esta partida; no próximo jogo volta a sua escalação padrão."); }; });
   $("msc").textContent = "0 × 0"; $("mclock").textContent = "0'"; $("feed").innerHTML = ""; $("mprog").style.width = "0";
   $("mdone").style.display = "none"; $("mtac").style.display = "none"; ["mslow", "mfast", "mpause", "mskip"].forEach(id => $(id).style.display = ""); if (!coachCtl()) $("mpause").style.display = "none";
   { let v = $("mvenue"); if (!v) { $("mlabel").insertAdjacentHTML("afterend", '<div id="mvenue"></div>'); v = $("mvenue"); } v.innerHTML = live && live.ntf ? "" : venueInfo(fx); }
@@ -518,6 +520,8 @@ function openTactics(msg) {
     <div class="tgobar"><button class="gold tgo" data-go="1">${ht ? "Começar o 2º tempo" : "Voltar ao jogo"}</button>${out ? '<button class="ghost tcx" data-cx="1" style="color:#fff">Cancelar</button>' : ""}</div>
     <div class="tctl"><label>Formação base <select id="tform"><option value="">—</option>${Object.keys(FORMATIONS).map(k => `<option>${k}</option>`).join("")}</select></label>
       <label>Postura <select id="tpost">${Object.entries(POSTURES).map(([k, v]) => `<option value="${k}" ${k === s.post ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      ${(() => { const cur = { capSet: s.cap, penSet: (penTaker(st, m, st.userClub) || {}).id, fkSet: (fkTaker(st, m, st.userClub) || {}).id }, o = k => s.on.map(id => `<option value="${id}" ${cur[k] === id ? "selected" : ""}>${esc(st.players[id].n)}</option>`).join("");
+        return `<label>© Capitão <select data-mrole="capSet">${o("capSet")}</select></label><label>⚽ Pênaltis <select data-mrole="penSet">${o("penSet")}</select></label><label>🎯 Faltas <select data-mrole="fkSet">${o("fkSet")}</select></label>`; })()}
       <label>Estilo <select id="tsty">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${k === s.sty ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label>Marcação <select id="tmark">${Object.entries(MARKINGS).map(([k, v]) => `<option value="${k}" ${k === s.mark ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <span class="subsleft">Substituições: <b>${s.subs}</b></span></div>
@@ -530,10 +534,11 @@ function openTactics(msg) {
   </div>`;
   $("match").classList.add("mfull");
   $("mtac").style.display = "block"; $("match").scrollTop = keepY; if (again) window.scrollTo(0, keepW);
-  $("tform").onchange = e => { if (!e.target.value) return; s.form = (NT_USER[st.userClub] || st).formation = e.target.value; if (NT_USER[st.userClub]) st.ntFormation = s.form; s.pos = defaultPositions(st, s.on, s.form); recalc(st, m); openTactics("Formação aplicada."); };
-  $("tpost").onchange = e => { s.post = (NT_USER[st.userClub] || st).posture = e.target.value; recalc(st, m); };
-  $("tsty").onchange = e => { s.sty = (NT_USER[st.userClub] || st).style = e.target.value; recalc(st, m); openTactics(`Estilo: ${STYLES[s.sty]}. ${STYLE_INFO[s.sty]}`); };
-  $("tmark").onchange = e => { s.mark = (NT_USER[st.userClub] || st).marking = e.target.value; recalc(st, m); };
+  $("tform").onchange = e => { if (!e.target.value) return; s.form = e.target.value; s.pos = defaultPositions(st, s.on, s.form); recalc(st, m); openTactics("Formação aplicada."); };
+  $("tpost").onchange = e => { s.post = e.target.value; recalc(st, m); };
+  $("tsty").onchange = e => { s.sty = e.target.value; recalc(st, m); openTactics(`Estilo: ${STYLES[s.sty]}. ${STYLE_INFO[s.sty]}`); };
+  $("tmark").onchange = e => { s.mark = e.target.value; recalc(st, m); };
+  $("mtac").querySelectorAll("[data-mrole]").forEach(x => x.onchange = () => { s[x.dataset.mrole] = x.value ? +x.value : null; recalc(st, m); });
   bindPitch($("mtac"), (id, x, y) => { s.pos[id] = { x, y }; recalc(st, m); openTactics("Posição alterada."); }, id => { live.out = live.out === id ? null : id; openTactics(live.out ? "Escolha quem entra." : "Seleção cancelada."); },
     (a, b) => { const t = s.pos[a]; s.pos[a] = s.pos[b]; s.pos[b] = t; recalc(st, m); openTactics(`${P(a).n} e ${P(b).n} trocaram de posição.`); });
   $("mtac").querySelectorAll("[data-in]").forEach(b => b.onclick = () => {
@@ -551,7 +556,7 @@ function speedBtns() {
   let b = $("mslow2"); if (!b) { b = document.createElement("button"); b.id = "mslow2"; b.textContent = "Lento"; $("mslow").before(b); b.onclick = () => { live.speed = SPEEDS.lento; speedBtns(); if (!live.paused) tick(); }; }
   const sp = live ? live.speed : SPEEDS[CFG.speed]; [["mslow2", SPEEDS.lento], ["mslow", SPEEDS.normal], ["mfast", SPEEDS.rapido]].forEach(([id, v]) => $(id).classList.toggle("gold", sp === v));
 }
-$("mpause").onclick = () => live.replay ? rpause() : openTactics("Jogo parado. Clique em quem sai e depois em quem entra.");
+$("mpause").onclick = () => live.replay ? rpause() : openTactics("Jogo parado. Clique em quem sai e depois em quem entra. As mudanças valem só para esta partida.");
 $("mskip").onclick = () => {
   if (live.replay) return rskip();
   const m = live.m; clearTimeout(live.timer); $("mtac").style.display = "none"; $("match").classList.remove("mfull"); live.paused = false;
