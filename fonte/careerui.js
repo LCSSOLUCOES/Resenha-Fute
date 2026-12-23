@@ -1,0 +1,125 @@
+
+// ---------- Modos carreira (tela inicial, criação, avisos e restrições) ----------
+const CAREER_INFO = {
+  tecnico: { ic: "📋", t: "Técnico", d: "Comece do zero: sorteamos 3 clubes da divisão mais baixa com elencos reais para você escolher. A diretoria cuida de preços, obras e patrocínio e libera uma verba para contratar. Vá bem e receba propostas de clubes maiores; vá mal e seja demitido." },
+  presidente: { ic: "💼", t: "Presidente", d: "Você comanda tudo fora de campo: finanças, estádio, preços, patrocínio, contratações e o técnico que vai escalar o time. Mandato de 3 temporadas: no fim, o conselho vota a sua reeleição." },
+  meuclube: { ic: "🛡️", t: "Meu clube", d: "Crie o seu clube: nome, sigla, cores, escudo, estado e orçamento. Ele entra no lugar de um clube da divisão escolhida, e você monta o elenco com jogadores reais." },
+};
+function careerMenuHTML() {
+  return `<div class="slist"><div class="row" style="justify-content:space-between"><b style="font:700 24px 'Barlow Condensed',sans-serif">Modo carreira</b><button class="ghost sm" id="hback">← Voltar</button></div>
+    ${Object.entries(CAREER_INFO).map(([k, v]) => `<button class="mbtn" data-career="${k}" style="min-height:auto"><span class="ic">${v.ic}</span><span>${v.t}<small>${v.d}</small></span></button>`).join("")}</div>`;
+}
+function bindCareerMenu(draw) {
+  $("hback").onclick = () => { ui.homeCareer = false; draw(); };
+  $("hmenu").querySelectorAll("[data-career]").forEach(b => b.onclick = () => openCareer(b.dataset.career));
+}
+function openCareer(kind) { ui.career = kind; ui.draw = null; ui.own = null; openSetup("solo"); }
+// tela de escolha adaptada a cada modo
+function careerSetupHook() {
+  const k = ui.career, head = $("careerhead");
+  if (head) head.remove();
+  $("divtabs").style.display = ""; $("clubgrid").style.display = ""; const of = $("ownform"); if (of) of.remove();
+  if (!k) return;
+  const I = CAREER_INFO[k];
+  $("clubgrid").insertAdjacentHTML("beforebegin", `<div id="careerhead" class="netcard card"><b>${I.ic} Carreira · ${I.t}</b><p class="mute" style="margin:4px 0 0">${I.d}</p></div>`);
+  if (k === "tecnico") {
+    const P = ui.proto; if (!ui.draw) ui.draw = careerDraw(P);
+    $("divtabs").style.display = "none";
+    $("clubgrid").innerHTML = `<p style="grid-column:1/-1;margin:0">Sorteamos 3 clubes para você começar:</p>` + ui.draw.map(id => { const c = P.clubs[id]; return `<button data-c="${id}" class="${ui.pick === id ? "on" : ""}">${badge(c, 30)}<span>${esc(c.name)}<br><small>${esc(divFull(c.div))} · ${esc(c.uf)}</small></span></button>`; }).join("");
+    if (ui.pick && !ui.draw.includes(ui.pick)) ui.pick = null;
+  }
+  if (k === "meuclube") { $("divtabs").style.display = "none"; $("clubgrid").style.display = "none"; ownForm(); }
+}
+const UF_LIST = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"];
+function ownForm() {
+  const P = ui.proto, o = ui.own || (ui.own = { name: "", short: "", c1: "#ffd43b", c2: "#0b3321", pat: 2, uf: "SP", div: "D", replace: null, budget: "medio", squad: "escolher" });
+  const ids = [...P.divisions[o.div]].sort((a, b) => P.clubs[a].name.localeCompare(P.clubs[b].name));
+  if (!o.replace || !ids.includes(o.replace)) o.replace = ids.find(id => P.clubs[id].uf === o.uf) || ids[0];
+  ui.pick = o.replace;
+  const prev = c => badge({ id: "own", name: o.name || "Meu clube", short: o.short || "MEU", c1: o.c1, c2: o.c2, pat: c }, 40);
+  $("clubgrid").insertAdjacentHTML("afterend", `<div id="ownform" class="netcard card" style="display:grid;gap:10px">
+    <div class="row"><label>Nome do clube <input id="oname" maxlength="28" placeholder="Ex.: Resenha FC" value="${esc(o.name)}"></label><label>Sigla <input id="oshort" maxlength="3" style="width:70px;text-transform:uppercase" placeholder="RES" value="${esc(o.short)}"></label></div>
+    <div class="row"><label>Cor principal <input type="color" id="oc1" value="${o.c1}"></label><label>Cor secundária <input type="color" id="oc2" value="${o.c2}"></label>
+      <span>Escudo:</span>${[0, 1, 2, 3, 4].map(i => `<button type="button" class="ghost sm ${o.pat === i ? "on" : ""}" data-pat="${i}" style="padding:4px">${prev(i)}</button>`).join("")}</div>
+    <div class="row"><label>Estado <select id="ouf">${UF_LIST.map(u => `<option ${u === o.uf ? "selected" : ""}>${u}</option>`).join("")}</select></label>
+      <label>Divisão <select id="odiv">${DIVS.map(d => `<option value="${d}" ${d === o.div ? "selected" : ""}>${esc(divFull(d))}</option>`).join("")}</select></label>
+      <label>Entra no lugar de <select id="orep">${ids.map(id => `<option value="${id}" ${id === o.replace ? "selected" : ""}>${esc(P.clubs[id].name)} (${esc(P.clubs[id].uf)})</option>`).join("")}</select></label></div>
+    <div class="row"><label>Orçamento <select id="obud"><option value="modesto" ${o.budget === "modesto" ? "selected" : ""}>Modesto</option><option value="medio" ${o.budget === "medio" ? "selected" : ""}>Médio</option><option value="rico" ${o.budget === "rico" ? "selected" : ""}>Rico</option></select></label>
+      <label>Elenco <select id="osq"><option value="escolher" ${o.squad === "escolher" ? "selected" : ""}>Montar com jogadores reais (você escolhe)</option><option value="herdar" ${o.squad === "herdar" ? "selected" : ""}>Ficar com os jogadores do clube substituído</option></select></label></div>
+    <p class="mute" style="margin:0">O clube substituído sai do jogo; o seu ocupa a vaga dele na tabela e no calendário. A Série D e boa parte da Série C ainda não têm elencos reais nos dados, por isso "Montar com jogadores reais" é o recomendado.</p></div>`);
+  const sync = () => { o.name = $("oname").value; o.short = $("oshort").value.toUpperCase(); o.c1 = $("oc1").value; o.c2 = $("oc2").value; o.uf = $("ouf").value; o.budget = $("obud").value; o.squad = $("osq").value; };
+  ["oname", "oshort"].forEach(id => $(id).addEventListener("input", () => { sync(); updateStart(); ownInfo(); }));
+  ["oc1", "oc2"].forEach(id => $(id).addEventListener("change", () => { sync(); ownForm(); }));
+  ["obud", "osq"].forEach(id => $(id).onchange = () => { sync(); ownInfo(); });
+  $("ouf").onchange = () => { sync(); o.replace = null; careerSetupHook(); };
+  $("odiv").onchange = e => { sync(); o.div = e.target.value; o.replace = null; careerSetupHook(); };
+  $("orep").onchange = e => { sync(); o.replace = e.target.value; ui.pick = o.replace; ownInfo(); };
+  $("ownform").querySelectorAll("[data-pat]").forEach(b => b.onclick = () => { sync(); o.pat = +b.dataset.pat; careerSetupHook(); });
+  updateStart(); ownInfo();
+}
+function ownInfo() { const o = ui.own, P = ui.proto; if (!o || !$("pickinfo")) return; $("pickinfo").textContent = `${o.name.trim() || "Seu clube"} · ${divFull(o.div)} · no lugar do ${P.clubs[o.replace].name} · orçamento ${({ modesto: "modesto", medio: "médio", rico: "rico" })[o.budget]}`; }
+// aplica o modo escolhido logo depois de criar o jogo
+function careerStart() {
+  const k = ui.career; if (!k) return;
+  st.mode = k; st.gameMode = "carreira";
+  if (k === "meuclube") { const o = ui.own; if (!o.name.trim()) o.name = "Meu Clube"; ownClubSetup(st, o); initUserClub(st); st.expected = expectedPos(st, st.userClub); st.news.unshift(`Nasce o ${club(st.userClub).name}! ${st.coach} assume como técnico.`); }
+  if (k === "tecnico") { setBudget(st); st.news.unshift(`A diretoria liberou R$ ${fmtMoney(st.tBudget)} para contratações nesta temporada.`); }
+  if (k === "presidente") { st.mandate = { start: st.season, until: st.season + 2 }; st.news[0] = `${st.coach} é o novo presidente do ${club(st.userClub).name}. Mandato até o fim de ${st.mandate.until}.`; }
+  sponsorSeason(st);
+  if (st.saveName === `${club(st.userClub).name} ${st.season}` || !$("gname").value.trim()) st.saveName = `${CAREER[k]} · ${club(st.userClub).name}`.slice(0, 40);
+  ui.career = null;
+}
+// avisos do modo carreira (chamados no render, um por vez)
+function careerPrompt() {
+  if (live || $("modal").style.display === "grid") return false;
+  if (st.gameOver) { showGameOver(); return true; }
+  if (st.mode === "meuclube" && !st.ownDone) { showOwnSquad(); return true; }
+  if (isPresidente(st) && !st.coachP) { showCoachHire(true); return true; }
+  if (st.sponsorOffers && !isTecnico(st)) { showSponsor(); return true; }
+  return false;
+}
+function showGameOver() {
+  modal(`<h2 style="font-size:30px;margin-bottom:8px">Fim da carreira</h2><p>${esc(st.gameOver)}</p><p class="mute">O jogo continua salvo na sua lista, mas esta carreira acabou. Comece outra pelo menu.</p><div class="row" style="justify-content:flex-end"><button class="gold" id="gook">Voltar ao menu</button></div>`);
+  $("gook").onclick = () => { closeModal(); st = null; ui.saves = undefined; $("game").style.display = "none"; showHome(); };
+}
+function showSponsor() {
+  const L = st.sponsorOffers, c = club(st.userClub);
+  modal(`<div class="h">Patrocínio ${st.season}</div><p class="mute" style="margin-top:0">As propostas dependem da popularidade do ${esc(c.name)} e da divisão. Escolha uma para a temporada:</p>
+    ${L.map(o => `<button class="ghost jobbtn" data-sp="${o.id}" style="display:block;width:100%;text-align:left;margin-bottom:8px"><b>${esc(o.who)}</b><br>
+      <span>${o.perRound ? `${money(o.perRound)} por rodada` : ""}${o.perWin ? ` + ${money(o.perWin)} por vitória` : ""}${o.upfront ? ` + ${money(o.upfront)} na assinatura` : ""}</span><br><small class="mute">${esc(o.desc)}</small></button>`).join("")}`);
+  $("modalbody").querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { const r = chooseSponsor(st, b.dataset.sp); closeModal(); toast(r.msg); save(true); render(); });
+}
+function showCoachHire(first) {
+  const L = ui.coachList || (ui.coachList = coachMarket(st)), cur = st.coachP;
+  modal(`<div class="h">${first ? "Contrate o técnico" : "Trocar de técnico"}</div><p class="mute" style="margin-top:0">${first ? "Quem escala e define a tática é o técnico. Escolha o perfil de trabalho:" : `Atual: ${esc(COACH_KIND[cur.kind].name)} ${"★".repeat(cur.q)}. Demitir custa metade dos salários que faltam até o fim da temporada, e a torcida não gosta de troca.`}</p>
+    ${L.map((o, i) => { const K = COACH_KIND[o.kind]; return `<button class="ghost jobbtn" data-ch="${i}" style="display:block;width:100%;text-align:left;margin-bottom:8px"><b>${esc(K.name)}</b> <span style="color:var(--gold)">${"★".repeat(o.q)}${"☆".repeat(5 - o.q)}</span> · ${money(o.wage)} por rodada<br><small class="mute">${esc(K.desc)} Joga no ${K.formation}, estilo ${esc(STYLES[K.style])}.</small></button>`; }).join("")}
+    ${first ? "" : '<div class="row" style="justify-content:flex-end"><button class="ghost" id="chx">Manter o atual</button></div>'}`);
+  $("modalbody").querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { const r = hireCoach(st, L[+b.dataset.ch]); if (!r.ok) return toast(r.msg); ui.coachList = null; closeModal(); toast(r.msg); save(true); render(); });
+  $("chx") && ($("chx").onclick = () => { closeModal(); });
+}
+// Meu clube: montar o elenco com jogadores reais
+function showOwnSquad() {
+  const c = club(st.userClub), mine = proIds(st, c.id).map(id => st.players[id]).filter(p => !p.v), have = { G: 0, L: 0, Z: 0, M: 0, F: 0 };
+  mine.forEach(p => have[p.p]++);
+  const pos = ui.ownPos || "G", pool = ownPool(st).filter(p => p.p === pos).sort((a, b) => b.f - a.f).slice(0, 40);
+  const ok = mine.length >= 16 && have.G >= 2;
+  modal(`<div class="h">Monte o elenco do ${esc(c.name)}</div>
+    <p style="margin:0 0 6px">Caixa: <b>${money(c.money)}</b> · Elenco: <b>${mine.length}</b> jogadores (${POS_ORDER.map(k => `${k} ${have[k]}`).join(" · ")}). Mínimo para começar: 16, com 2 goleiros.</p>
+    <div class="subs" style="margin:6px 0">${POS_ORDER.map(k => `<button class="${k === pos ? "on" : ""}" data-op="${k}">${POS_LONG[k]}</button>`).join("")}</div>
+    <div class="scroll" style="max-height:46vh"><table><thead><tr><th>Jogador</th><th>Idade</th><th>Força</th><th>Clube</th><th class="n">Custo</th><th class="n">Salário</th><th></th></tr></thead><tbody>
+    ${pool.map(p => `<tr><td><b>${esc(p.n)}</b><br><small class="mute">${esc((p.tr || []).join(", "))}</small></td><td>${p.a}</td><td>${p.f}</td><td>${p.club ? esc(club(p.club).short) : "livre"}</td><td class="n">${money(ownPrice(st, p))}</td><td class="n">${money(p.sal)}</td><td><button class="sm gold" data-os="${p.id}" ${ownPrice(st, p) > c.money ? "disabled" : ""}>Contratar</button></td></tr>`).join("") || '<tr><td colspan="7" class="mute">Ninguém disponível nesta posição.</td></tr>'}
+    </tbody></table></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button class="ghost" id="oauto">Completar automaticamente</button><button class="gold" id="odone" ${ok ? "" : "disabled"}>${ok ? "Pronto, começar" : "Faltam jogadores"}</button></div>`, true);
+  $("modalbody").querySelectorAll("[data-op]").forEach(b => b.onclick = () => { ui.ownPos = b.dataset.op; showOwnSquad(); });
+  $("modalbody").querySelectorAll("[data-os]").forEach(b => b.onclick = () => { const r = ownSign(st, b.dataset.os); toast(r.msg); showOwnSquad(); });
+  $("oauto").onclick = () => { const n = ownAuto(st); toast(n ? `${n} jogadores contratados.` : "Não deu para completar: falta dinheiro ou jogador disponível."); showOwnSquad(); };
+  $("odone").onclick = () => { st.ownDone = true; st.lineup = null; st.bench = null; closeModal(); save(true); render(); };
+}
+// linha de status do modo carreira na tela inicial do jogo
+function careerLine() {
+  if (!isCareer(st)) return "";
+  if (isPresidente(st)) { const K = st.coachP && COACH_KIND[st.coachP.kind]; return `<p class="mute" style="margin:6px 0 0">💼 Presidente · mandato até ${st.mandate ? st.mandate.until : "-"} · aprovação do conselho ${st.board.conf}% · técnico: ${K ? `${esc(K.name)} ${"★".repeat(st.coachP.q)}` : "nenhum"} <a href="#" id="chchg">trocar</a></p>`; }
+  if (isTecnico(st)) return `<p class="mute" style="margin:6px 0 0">📋 Carreira de técnico · verba para contratações: <b>${money(st.tBudget || 0)}</b>${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""}</p>`;
+  return `<p class="mute" style="margin:6px 0 0">🛡️ Meu clube${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""}</p>`;
+}
+function careerBind() { $("chchg") && ($("chchg").onclick = e => { e.preventDefault(); ui.coachList = null; showCoachHire(false); }); }

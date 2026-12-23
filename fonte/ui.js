@@ -15,7 +15,7 @@ let crestN = 0;
 function badge(c, size = 34) {
   if (c.logo) return `<img class="badge img" src="${c.logo}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px">`;
   const id = "k" + (crestN++), c1 = c.c1, c2 = c.c2 && c.c2.toLowerCase() !== c1.toLowerCase() ? c.c2 : "#ffffff";
-  const pat = hash(c.id) % 5;
+  const pat = c.pat != null ? c.pat % 5 : hash(c.id) % 5;
   const deco = [
     "",
     `<rect x="8" y="0" width="5" height="46" fill="${c2}"/><rect x="18" y="0" width="5" height="46" fill="${c2}"/><rect x="28" y="0" width="5" height="46" fill="${c2}"/>`,
@@ -69,7 +69,7 @@ const Store = (() => {
 })();
 function newSaveId() { return "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function titlesOf(s) { const me = s.userClub; let n = 0; (s.history || []).forEach(h => { [h.A, h.B, h.C, h.D, h.cup, h.sup].concat(Object.values(h.w || {}), Object.values(h.ct || {}), Object.entries(h.rg || {}).filter(([k]) => !k.startsWith("E_")).map(x => x[1])).forEach(id => { if (id && id === me) n++; }); }); return n; }
-function saveMeta(s, extra) { const c = s.clubs && s.clubs[s.userClub]; return Object.assign({ id: s.saveId, name: s.saveName || (c ? `${c.name} ${s.season}` : "Jogo"), mode: s.gameMode || "solo", club: s.userClub, clubName: c ? c.name : "", short: c ? c.short : "", c1: c ? c.c1 : "#fff", c2: c ? c.c2 : "#000", season: s.season, round: (s.round || 0) + 1, coach: s.coach, titles: titlesOf(s), seasons: (s.history || []).length, updated: Date.now() }, extra || {}); }
+function saveMeta(s, extra) { const c = s.clubs && s.clubs[s.userClub]; return Object.assign({ id: s.saveId, name: s.saveName || (c ? `${c.name} ${s.season}` : "Jogo"), mode: s.gameMode || "solo", ck: s.mode, club: s.userClub, clubName: c ? c.name : "", short: c ? c.short : "", c1: c ? c.c1 : "#fff", c2: c ? c.c2 : "#000", season: s.season, round: (s.round || 0) + 1, coach: s.coach, titles: titlesOf(s), seasons: (s.history || []).length, updated: Date.now() }, extra || {}); }
 let saving = null, saveAgain = false;
 function save(silent) {
   if (!st) return; if (ON) return onlineSaveLocal(); if (saving) { saveAgain = true; return; }
@@ -104,7 +104,7 @@ function renderSetup() {
   const ids = [...proto.divisions[ui.setupDiv]].sort((a, b) => proto.clubs[a].name.localeCompare(proto.clubs[b].name));
   $("clubgrid").innerHTML = ids.map(id => { const c = proto.clubs[id]; return `<button data-c="${id}" class="${ui.pick === id ? "on" : ""}">${badge(c, 30)}<span>${esc(c.name)}<br><small>${esc(c.uf)}</small></span></button>`; }).join("");
   $("loadwrap").innerHTML = "";
-  netSetupHook();
+  netSetupHook(); careerSetupHook();
 }
 $("divtabs").onclick = e => { const b = e.target.closest("button"); if (b) { ui.setupDiv = b.dataset.d; renderSetup(); } };
 $("clubgrid").onclick = e => {
@@ -120,26 +120,28 @@ function updateStart() {
   $("coach").classList.toggle("need", !name);
   if (!name && ui.pick) $("pickinfo").textContent = "Digite o seu nome para começar a carreira.";
 }
-$("coach").addEventListener("input", () => { updateStart(); if (ui.pick && $("coach").value.trim()) { const c = ui.proto.clubs[ui.pick], real = c.pids.filter(id => !ui.proto.players[id].v).length; $("pickinfo").textContent = `${c.name} · ${divFull(c.div)} · ${real ? real + " jogadores reais" : "elenco a definir"} · caixa ${money(c.money)}`; } });
+$("coach").addEventListener("input", () => { updateStart(); if (ui.career === "meuclube") return ownInfo(); if (ui.pick && $("coach").value.trim()) { const c = ui.proto.clubs[ui.pick], real = c.pids.filter(id => !ui.proto.players[id].v).length; $("pickinfo").textContent = `${c.name} · ${divFull(c.div)} · ${real ? real + " jogadores reais" : "elenco a definir"} · caixa ${money(c.money)}`; } });
 $("startbtn").onclick = () => {
   const name = $("coach").value.trim();
   if (!ui.pick || name.length < 2) { updateStart(); $("coach").focus(); return toast("Digite o seu nome de técnico para começar."); }
   st = ui.proto; ui.proto = null; st.userClub = ui.pick; st.coach = name;
   st.saveId = newSaveId(); st.gameMode = "solo"; st.saveName = ($("gname").value.trim() || `${club(st.userClub).name} ${st.season}`).slice(0, 40);
   initUserClub(st); st.expected = expectedPos(st, st.userClub);
-  st.news.unshift(`${st.coach} é o novo técnico do ${club(st.userClub).name}.`);
+  st.news.unshift(`${st.coach} é o novo ${ui.career === "presidente" ? "presidente" : "técnico"} do ${club(st.userClub).name}.`);
+  careerStart();
   save(true); startGame();
 };
 // ---------- Menu inicial ----------
 const MODE_LBL = { solo: "Partida", amigos: "Com amigos", carreira: "Carreira" };
 const ago = t => { const d = (Date.now() - t) / 60000; return d < 2 ? "agora" : d < 60 ? `há ${d | 0} min` : d < 1440 ? `há ${(d / 60) | 0} h` : new Date(t).toLocaleDateString("pt-BR"); };
 function saveCard(g) { return `<div class="sgame" data-sid="${esc(g.id)}"><span class="sbadge">${badge({ id: g.club || "x", name: g.clubName, short: g.short || "?", c1: g.c1, c2: g.c2 }, 40)}</span>
-  <div class="sinfo"><b>${esc(g.name)}</b><small><span class="smode m-${g.mode}">${MODE_LBL[g.mode] || g.mode}</span> ${esc(g.clubName || "")}${g.mode === "amigos" ? ` · sala ${esc(g.code)}` : ""} · ${g.season}${g.round ? `, rodada ${g.round}` : ""}${g.titles ? ` · 🏆 ${g.titles}` : ""} · ${ago(g.updated)}</small></div>
+  <div class="sinfo"><b>${esc(g.name)}</b><small><span class="smode m-${g.mode}">${MODE_LBL[g.mode] || g.mode}${g.mode === "carreira" && g.ck ? " · " + (CAREER[g.ck] || "") : ""}</span> ${esc(g.clubName || "")}${g.mode === "amigos" ? ` · sala ${esc(g.code)}` : ""} · ${g.season}${g.round ? `, rodada ${g.round}` : ""}${g.titles ? ` · 🏆 ${g.titles}` : ""} · ${ago(g.updated)}</small></div>
   <div class="sact"><button class="gold sm" data-sopen="${esc(g.id)}">${g.mode === "amigos" ? "Entrar" : "Jogar"}</button><button class="ghost sm" data-sren="${esc(g.id)}" title="Renomear">✎</button><button class="ghost sm" data-sdel="${esc(g.id)}" title="Apagar">🗑</button></div></div>`; }
 function showHome(list) {
   $("setup").style.display = "none"; $("game").style.display = "none"; $("home").style.display = ""; setTimeout(homeScene, 30);
   const draw = () => {
     const L = ui.saves || [], last = L[0];
+    if (ui.homeCareer) { $("hmenu").innerHTML = careerMenuHTML(); return bindCareerMenu(draw); }
     if (ui.homeList) {
       $("hmenu").innerHTML = `<div class="slist"><div class="row" style="justify-content:space-between"><b style="font:700 24px 'Barlow Condensed',sans-serif">Meus jogos salvos</b><button class="ghost sm" id="hback">← Voltar</button></div>
         ${L.length ? L.map(saveCard).join("") : '<p class="mute" style="color:#b9d3c2">Nenhum jogo salvo ainda.</p>'}
@@ -156,15 +158,16 @@ function showHome(list) {
       + `<button class="mbtn ${last ? "" : "main"}" id="hsolo"><span class="ic">⚽</span><span>Jogar partida<small>Escolha um clube e comece um jogo novo</small></span></button>
       <button class="mbtn" id="hfriends"><span class="ic">👥</span><span>Jogue com amigos<small>Crie uma sala ou entre com o código (até 10 técnicos)</small></span></button>
       <button class="mbtn" id="hsaves"><span class="ic">💾</span><span>Meus jogos salvos<small>${L.length ? `${L.length} jogo(s): partidas, salas com amigos e carreiras` : "Seus jogos aparecem aqui"}</small></span></button>
-      <button class="mbtn" disabled title="Em breve"><span class="ic">🏆</span><span>Modo carreira<small>Escolha o modo de jogo</small><span class="modes"><span>Presidente</span><span>Técnico</span><span>Meu clube</span></span></span><span class="soon">Em breve</span></button>`
+      <button class="mbtn" id="hcareer"><span class="ic">🏆</span><span>Modo carreira<small>Escolha o modo de jogo</small><span class="modes"><span>Técnico</span><span>Presidente</span><span>Meu clube</span></span></span></button>`
       + (ui.saves === undefined ? `<p class="mute" style="color:#a9c4b3;margin:0">Procurando jogos salvos...</p>` : "");
     $("contbtn") && ($("contbtn").onclick = () => last.mode === "amigos" ? resumeOnline({ code: last.code, slot: last.slot, cid: last.cid, hk: last.hk }) : openSaved(last.id));
-    $("hsolo").onclick = () => openSetup("solo");
-    $("hfriends").onclick = () => openSetup("host");
+    $("hsolo").onclick = () => { ui.career = null; openSetup("solo"); };
+    $("hfriends").onclick = () => { ui.career = null; openSetup("host"); };
+    $("hcareer").onclick = () => { ui.homeCareer = true; draw(); };
     $("hsaves").onclick = () => { ui.homeList = true; draw(); };
   };
   const refresh = () => importLegacy().then(() => Store.list()).then(L => { ui.saves = L; if ($("home").style.display !== "none") draw(); }).catch(() => { ui.saves = []; draw(); });
-  ui.homeList = !!list; draw();
+  ui.homeList = !!list; ui.homeCareer = false; draw();
   const inv = inviteCode(), meta0 = onlineMeta();
   if (inv && !(meta0 && meta0.code === inv) && !ui.invUsed) { ui.invUsed = true; setTimeout(() => { openSetup("join"); if ($("jcode")) { $("jcode").value = inv; joinFind(); } }, 0); return; }
   if (inv && meta0 && meta0.code === inv && !ui.invUsed) { ui.invUsed = true; setTimeout(() => resumeOnline(meta0), 0); return; }
@@ -200,7 +203,8 @@ function render() {
   ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel })[tab]();
   if (ON) { updateNetHeader(); if (tab === "inicio") onlineHome(); }
   if (ON && ON.busy) return; // online: avisos só depois de assistir à rodada
-  if (st.pendingJobs) showJobs(true);
+  if (st.pendingJobs && !isPresidente(st)) showJobs(true);
+  else if (!ON && careerPrompt()) { }
   else if (!live && st.discipline && st.discipline.length && $("modal").style.display !== "grid") showDiscipline();
   else if (!live && st.retireReq && st.retireReq.length && $("modal").style.display !== "grid") showRetire();
   else if (!live && st.ntRenew && $("modal").style.display !== "grid") showNTRenew();
@@ -236,7 +240,7 @@ function vInicio() {
     <div class="card">${next}</div>
     <div class="card"><div class="h">${esc(c.name)}</div>
       <p style="margin:0 0 8px"><span class="pill">${pos}º lugar</span> &nbsp;${me.P} pts · ${me.V}V ${me.E}E ${me.D}D · saldo ${me.SG}</p>
-      <div class="row" style="flex-wrap:nowrap;gap:12px;margin:4px 0">${ring(st.board.conf, 72)}<div><b>Diretoria:</b> ${confLabel(st.board.conf)}<br><span class="mute">Expectativa: terminar por volta do ${st.expected || "?"}º</span></div></div>
+      <div class="row" style="flex-wrap:nowrap;gap:12px;margin:4px 0">${ring(st.board.conf, 72)}<div><b>Diretoria:</b> ${confLabel(st.board.conf)}<br><span class="mute">Expectativa: terminar por volta do ${st.expected || "?"}º</span></div></div>${careerLine()}
       ${c.cc === "BRA" ? `<p class="mute" style="margin:8px 0 4px">Copa do Brasil: ${esc(cupLine)}</p>` : ""}
       <p class="mute" style="margin:0 0 4px">Folha por rodada: ${money(weeklyWages(st, c))} · Elenco: ${c.pids.length} (${c.pids.filter(id => st.players[id].v).length} a definir)</p>
       ${unavailable.length ? `<p style="margin:0 0 6px;color:var(--down)">Desfalques: ${unavailable.map(p => esc(p.n) + (p.inj ? ` (lesão, ${p.inj} rod.)` : " (suspenso)")).join(", ")}</p>` : ""}
@@ -248,6 +252,7 @@ function vInicio() {
   </div>`;
   $("gotime") && ($("gotime").onclick = e => { e.preventDefault(); tab = "time"; render(); window.scrollTo(0, 0); });
   if (ntb) ntBreakBind();
+  careerBind();
   $("playbtn") && ($("playbtn").onclick = () => liveMatch(fx));
   $("simbtn") && ($("simbtn").onclick = () => { playFixture(st, fx); afterUserGame(); });
   $("advbtn") && ($("advbtn").onclick = () => { finishRound(st); afterRound(); });
@@ -369,8 +374,10 @@ function sfxBtn() {
   $("msnd").onclick = () => { SFX.setOn(!SFX.on); if (SFX.on && live && !live.m.done) { SFX.startAmb(); SFX.fx("foul"); } sfxBtn(); };
   $("mvol").oninput = e => SFX.setVol(+e.target.value);
 }
+// presidente assiste: quem mexe no time durante o jogo é o técnico contratado
+function coachCtl() { return !(isPresidente(st) && !NT_USER[st.userClub]); }
 function liveMatch(fx) {
-  const h = fx.h, a = fx.a;
+  const h = fx.h, a = fx.a; $("mpause").style.display = coachCtl() ? "" : "none";
   const m = createMatch(st, h, a, koOpts(fx), compOf(fx.key));
   live = { m, fx, shown: 0, speed: SPEEDS[CFG.speed] || SPEEDS.normal, timer: null, paused: false, htDone: false, fouls: 0 };
   SFX.startAmb(); SFX.fx("kickoff"); sfxBtn(); speedBtns(); ["mslow2"].forEach(id => $(id) && ($(id).style.display = ""));
@@ -421,12 +428,13 @@ function tick() {
   clearTimeout(live.timer); if (live.paused) return;
   const m = live.m; stepMinute(st, m, true); flushEvents();
   const fouls = m.stats[m.h].falta + m.stats[m.a].falta; if (fouls > live.fouls && Math.random() < 0.22 && !m.ev.some(e => e.m === m.min && (e.t === "yellow" || e.t === "red"))) SFX.fx("foul"); live.fouls = fouls;
-  if (m.needSub) { const p = st.players[m.needSub]; if (CFG.pauseInj) { openTactics(`${p.n} se machucou. Escolha quem entra.`); return; } autoSub(st, m, st.userClub, m.needSub); m.needSub = null; flushEvents(); addFeed(m.min, `${p.n} se machucou e foi substituído automaticamente.`); }
+  if (m.needSub) { const p = st.players[m.needSub]; if (CFG.pauseInj && coachCtl()) { openTactics(`${p.n} se machucou. Escolha quem entra.`); return; } autoSub(st, m, st.userClub, m.needSub); m.needSub = null; flushEvents(); addFeed(m.min, `${p.n} se machucou e foi substituído automaticamente.`); }
   if (live.red && !m.done && !CFG.pauseRed) live.red = null;
+  if (live.red && !m.done && !coachCtl()) live.red = null;
   if (live.red && !m.done) { const r = live.red; live.red = null; openTactics(r.mine ? `Cartão vermelho para ${r.p}! Seu time está com um a menos: reorganize, troque ou mude a postura.` : `Cartão vermelho para ${r.p} (${r.c})! O adversário está com um a menos: aproveite para ajustar o time.`); return; }
   if (m.done) return finishLive();
   if (m.min === 45 && !live.htDone && !CFG.pauseHT) { live.htDone = true; live.htGo = true; SFX.fx("ht"); addFeed(45, "Fim do primeiro tempo. Começa o segundo tempo!"); setTimeout(() => SFX.fx("second"), 1800); }
-  if (m.min === 45 && !live.htDone) { live.htDone = true; SFX.fx("ht"); addFeed(45, "Fim do primeiro tempo."); $("mclock").textContent = "Intervalo"; openTactics("Faça substituições, mude a posição dos jogadores, a postura ou a marcação."); return; }
+  if (m.min === 45 && !live.htDone) { live.htDone = true; SFX.fx("ht"); addFeed(45, "Fim do primeiro tempo."); $("mclock").textContent = "Intervalo"; if (coachCtl()) { openTactics("Faça substituições, mude a posição dos jogadores, a postura ou a marcação."); return; } }
   live.timer = setTimeout(tick, live.speed);
 }
 function finishLive() {
@@ -586,6 +594,7 @@ function showSeasonEnd(s, oldDiv) {
     ${c.cc !== "BRA" ? `<p><b>Campeões em ${esc(COUNTRY[c.cc])}:</b> ${leaguesOf(c.cc).filter(k => s.world && s.world[k]).map(k => `${esc(DIV_NAME[k])} — ${esc(club(s.world[k]).name)}`).join(" · ")}</p>` : ""}
     <p><b>Campeões${c.cc !== "BRA" ? " no Brasil" : ""}:</b> Série A — ${esc(club(s.champions.A).name)} · Série B — ${esc(club(s.champions.B).name)} · Série C — ${esc(club(s.champions.C).name)} · Série D — ${esc(club(s.champions.D).name)}${s.cup ? ` · Copa do Brasil — ${esc(club(s.cup).name)}` : ""}${s.sup ? ` · Supercopa — ${esc(club(s.sup).name)}` : ""}</p>
     <p><b>Caem da A:</b> ${names(s.down.A)}<br><b>Sobem da B:</b> ${names(s.up.B)}<br><b>Caem da B:</b> ${names(s.down.B)}<br><b>Sobem da C:</b> ${names(s.up.C)}<br><b>Caem da C:</b> ${names(s.down.C)}<br><b>Sobem da D:</b> ${names(s.up.D)}</p>
+    ${s.election ? `<p><b>🗳️ Eleição no conselho:</b> ${s.election.ok ? `reeleito com ${s.election.conf}% de aprovação. Novo mandato até ${s.election.until}.` : `derrota, com ${s.election.conf}% de aprovação.`}</p>` : ""}
     ${(() => { const R = Object.entries(s.reg || {}).filter(([k, id]) => club(id) && (k === "CWC" || k === "RG_NE" || k === "RG_VD" || id === st.userClub || (k.startsWith("E_") && club(id).uf === c.uf) || (k.startsWith("NC_") && k.slice(3) === c.cc))); return R.length ? `<p><b>Estaduais e copas:</b> ${R.map(([k, id]) => `${esc(COMP_NAME[k] || k)} — ${esc(club(id).name)}${id === st.userClub ? " 🏆" : ""}`).join(" · ")}</p>` : ""; })()}
     ${Object.keys(s.cont || {}).length ? `<p><b>Continentais:</b> ${CONT_LIST.filter(([k]) => s.cont[k]).map(([k, l]) => `${esc(l)} — ${esc(club(s.cont[k]).name)}`).join(" · ")}</p>` : ""}
     ${wl.length ? `<details><summary><b>Campeões pelo mundo</b></summary><p>${wl.join(" · ")}</p></details>` : ""}
@@ -1012,7 +1021,9 @@ function vElenco() {
   $("post").onchange = e => { st.posture = e.target.value; save(true); vElenco(); };
   $("sty").onchange = e => { st.style = e.target.value; save(true); vElenco(); };
   $("auto").onclick = () => { st.vac = []; st.lineup = bestLineup(st, c.id, st.formation); st.bench = autoBench(st, c.id, st.lineup); st.tactic = defaultPositions(st, st.lineup, st.formation); ui.sel = null; save(true); vElenco(); };
+  if (isPresidente(st)) { $("view").classList.add("preslock"); $("view").querySelectorAll("#form,#mark,#post,#sty,#auto").forEach(x => x.disabled = true); $("view").insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid var(--gold)"><b>💼 Quem escala é o técnico.</b> <span class="mute">Como presidente, você cuida de contratos (renovar, vender, rescindir) e pode trocar o técnico no Início.</span></div>`); } else $("view").classList.remove("preslock");
   $("view").onclick = e => {
+    if (isPresidente(st) && !e.target.closest("[data-sell],[data-renew],[data-resc],[data-pinfo],.clk")) return;
     const rl = e.target.closest("[data-role]"); if (rl && ui.sel) { const k = rl.dataset.role; st[k] = st[k] === ui.sel ? null : ui.sel; toast(st[k] ? (k === "captain" ? `${st.players[ui.sel].n} é o novo capitão.` : `${st.players[ui.sel].n} vai bater os pênaltis.`) : "Escolha removida: o jogo decide automaticamente."); ui.sel = null; save(true); return vElenco(); }
     const sb = e.target.closest("[data-sell]"), rb = e.target.closest("[data-renew]"), mv = e.target.closest("[data-moveto]");
     if (mv) { moveTo(mv.dataset.moveto); return vElenco(); }
