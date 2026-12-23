@@ -364,7 +364,7 @@ function drawRoundCard() {
   const room = ON.room || {}, seats = ON.seats || [], ready = s => seatReady(s, room);
   const pend = pendingUserFixtures(st);
   const html = `<div class="h">Rodada ${st.round + 1} · sala ${esc(ON.code)}</div>
-    ${pend.length ? pend.map(fx => `<div class="mute">${esc(fxLabel(st, fx))}</div><div class="fx"><div class="tm clk" data-club="${fx.h}">${badge(club(fx.h), 54)}${esc(club(fx.h).name)}</div><div class="vs">×</div><div class="tm clk" data-club="${fx.a}">${badge(club(fx.a), 54)}${esc(club(fx.a).name)}</div></div>`).join("") : `<p class="mute">Sem jogo seu nesta rodada. As outras competições seguem.</p>`}
+    ${pend.length ? pend.map(fx => `<div class="mute">${esc(fxLabel(st, fx))}</div><div class="fx"><div class="tm clk" data-club="${fx.h}">${badge(club(fx.h), 54)}${esc(club(fx.h).name)}</div><div class="vs">×</div><div class="tm clk" data-club="${fx.a}">${badge(club(fx.a), 54)}${esc(club(fx.a).name)}</div></div>` + venueInfo(fx)).join("") : `<p class="mute">Sem jogo seu nesta rodada. As outras competições seguem.</p>`}
     <p class="mute" style="margin:4px 0 10px">Arrume escalação, tática e mercado. Quando terminar, aperte Pronto: o jogo começa quando todos estiverem prontos.</p>
     <div class="row" style="justify-content:center"><button class="gold" id="netready">Pronto, ir para o jogo</button></div>
     <ul class="seats mini">${seats.map(s => seatRow(s, ready(s) ? "ok" : "wait")).join("")}</ul>

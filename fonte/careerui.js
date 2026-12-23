@@ -23,12 +23,16 @@ function careerSetupHook() {
   const I = CAREER_INFO[k];
   $("clubgrid").insertAdjacentHTML("beforebegin", `<div id="careerhead" class="netcard card"><b>${I.ic} Carreira · ${I.t}</b><p class="mute" style="margin:4px 0 0">${I.d}</p></div>`);
   if (k === "tecnico") {
-    const P = ui.proto; if (!ui.draw) ui.draw = careerDraw(P);
-    $("divtabs").style.display = "none";
-    $("clubgrid").innerHTML = `<p style="grid-column:1/-1;margin:0">Sorteamos 3 clubes para você começar:</p>` + ui.draw.map(id => { const c = P.clubs[id]; return `<button data-c="${id}" class="${ui.pick === id ? "on" : ""}">${badge(c, 30)}<span>${esc(c.name)}<br><small>${esc(divFull(c.div))} · ${esc(c.uf)}</small></span></button>`; }).join("");
+    const P = ui.proto, cc = ui.tecCC || "BRA"; if (!ui.draw) ui.draw = careerDraw(P, cc);
+    $("divtabs").innerHTML = `<span style="align-self:center">País onde você começa:</span> ${countrySelect("teccc", cc)} <button class="ghost sm" id="tecdraw">🎲 Sortear de novo</button>`;
+    $("teccc").onchange = e => { ui.tecCC = e.target.value; ui.draw = null; ui.pick = null; careerSetupHook(); };
+    $("tecdraw").onclick = () => { ui.draw = null; ui.pick = null; careerSetupHook(); };
+    const dv = P.clubs[ui.draw[0]] ? divFull(P.clubs[ui.draw[0]].div) : "";
+    $("clubgrid").innerHTML = `<p style="grid-column:1/-1;margin:0">Sorteamos 3 clubes da divisão mais baixa com elencos reais (${esc(dv)}). Escolha um:</p>` + ui.draw.map(id => { const c = P.clubs[id]; return `<button data-c="${id}" class="${ui.pick === id ? "on" : ""}">${badge(c, 30)}<span>${esc(c.name)}<br><small>${esc(divFull(c.div))} · ${esc(c.uf)}</small></span></button>`; }).join("");
     if (ui.pick && !ui.draw.includes(ui.pick)) ui.pick = null;
   }
   if (k === "meuclube") { $("divtabs").style.display = "none"; $("clubgrid").style.display = "none"; ownForm(); }
+  if (k === "tecnico") updateStart();
 }
 const UF_LIST = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"];
 function ownForm() {
@@ -62,7 +66,7 @@ function ownInfo() { const o = ui.own, P = ui.proto; if (!o || !$("pickinfo")) r
 function careerStart() {
   const k = ui.career; if (!k) return;
   st.mode = k; st.gameMode = "carreira";
-  if (k === "meuclube") { const o = ui.own; if (!o.name.trim()) o.name = "Meu Clube"; ownClubSetup(st, o); initUserClub(st); st.expected = expectedPos(st, st.userClub); st.news.unshift(`Nasce o ${club(st.userClub).name}! ${st.coach} assume como técnico.`); }
+  if (k === "meuclube") { const o = ui.own; if (!o.name.trim()) o.name = "Meu Clube"; ownClubSetup(st, o); regReset(st); initUserClub(st); st.expected = expectedPos(st, st.userClub); st.news.unshift(`Nasce o ${club(st.userClub).name}! ${st.coach} assume como técnico.`); }
   if (k === "tecnico") { setBudget(st); st.news.unshift(`A diretoria liberou R$ ${fmtMoney(st.tBudget)} para contratações nesta temporada.`); }
   if (k === "presidente") { st.mandate = { start: st.season, until: st.season + 2 }; st.news[0] = `${st.coach} é o novo presidente do ${club(st.userClub).name}. Mandato até o fim de ${st.mandate.until}.`; }
   sponsorSeason(st);
@@ -118,8 +122,13 @@ function showOwnSquad() {
 // linha de status do modo carreira na tela inicial do jogo
 function careerLine() {
   if (!isCareer(st)) return "";
-  if (isPresidente(st)) { const K = st.coachP && COACH_KIND[st.coachP.kind]; return `<p class="mute" style="margin:6px 0 0">💼 Presidente · mandato até ${st.mandate ? st.mandate.until : "-"} · aprovação do conselho ${st.board.conf}% · técnico: ${K ? `${esc(K.name)} ${"★".repeat(st.coachP.q)}` : "nenhum"} <a href="#" id="chchg">trocar</a></p>`; }
-  if (isTecnico(st)) return `<p class="mute" style="margin:6px 0 0">📋 Carreira de técnico · verba para contratações: <b>${money(st.tBudget || 0)}</b>${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""}</p>`;
+  if (isPresidente(st)) { const K = st.coachP && COACH_KIND[st.coachP.kind]; return `<p class="mute" style="margin:6px 0 0">💼 Presidente · mandato até ${st.mandate ? st.mandate.until : "-"} · aprovação do conselho ${st.board.conf}% · técnico: ${K ? `${esc(K.name)} ${"★".repeat(st.coachP.q)}` : "nenhum"} <a href="#" id="chchg">trocar</a> · <a href="#" id="resign">renunciar</a></p>`; }
+  if (isTecnico(st)) return `<p class="mute" style="margin:6px 0 0">📋 Carreira de técnico · verba para contratações: <b>${money(st.tBudget || 0)}</b>${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""} · <a href="#" id="resign">pedir demissão</a></p>`;
   return `<p class="mute" style="margin:6px 0 0">🛡️ Meu clube${st.sponsor ? ` · patrocínio: ${esc(st.sponsor.who)}` : ""}</p>`;
 }
-function careerBind() { $("chchg") && ($("chchg").onclick = e => { e.preventDefault(); ui.coachList = null; showCoachHire(false); }); }
+function careerBind() {
+  $("chchg") && ($("chchg").onclick = e => { e.preventDefault(); ui.coachList = null; showCoachHire(false); });
+  $("resign") && ($("resign").onclick = e => { e.preventDefault();
+    confirmBox(isPresidente(st) ? `Renunciar à presidência do ${club(st.userClub).name}? A carreira de presidente termina aqui. Não dá para desfazer.` : `Pedir demissão do ${club(st.userClub).name}? Você sai agora e escolhe um dos clubes que te quiserem. Não dá para voltar atrás.`,
+      () => { const r = resign(st); toast(r.msg); save(true); render(); }); });
+}
