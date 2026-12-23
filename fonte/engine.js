@@ -133,11 +133,11 @@ const MIN_POS = { G: 3, L: 4, Z: 4, M: 7, F: 5 };
 const MAX_SQUAD = 30;
 
 function newState(DATA) {
-  const st = { v: 13, bench: null, season: DATA.DATA_SEASON, round: 0, clubs: {}, players: {}, divisions: Object.fromEntries(Object.keys(LG).map(k => [k, []])), free: [], nextPid: 1, news: [], history: [], userClub: null, coach: "Técnico", lineup: null, formation: "4-4-2", posture: "eq", tickets: 1, board: { conf: 60 }, offer: null, pendingJobs: null, career: [] };
+  const st = { v: 14, bench: null, season: DATA.DATA_SEASON, round: 0, clubs: {}, players: {}, divisions: Object.fromEntries(Object.keys(LG).map(k => [k, []])), free: [], nextPid: 1, news: [], history: [], userClub: null, coach: "Técnico", lineup: null, formation: "4-4-2", posture: "eq", tickets: 1, board: { conf: 60 }, offer: null, pendingJobs: null, career: [] };
   const seen = new Set();
   const addClub = (row, div) => {
     const [id, name, short, uf, c1, c2, rep, squad0] = row;
-    const squad = squad0 || (DATA.BR_FILL || {})[id] || "";
+    const fill = (DATA.BR_FILL || {})[id], squad = squad0 && (!fill || parseSquad(squad0).length >= 16) ? squad0 : (fill || squad0 || "");
     const club = { id, name, short, uf, c1, c2, rep, div, cc: LG[div].c, pids: [] };
     st.clubs[id] = club; st.divisions[div].push(id);
     let list = parseSquad(squad).filter(p => { const key = p.n + "|" + p.a; if (p.n.includes(" ") && seen.has(key)) return false; seen.add(key); return true; });
@@ -2382,6 +2382,13 @@ function migrate(st) {
   Object.values(st.players).forEach(p => { if (p.orig === undefined) p.orig = p.club && !p.v ? p.club : null; });
   if (!st.nt && NTL.length) ntSeason(st);
   if (st.v < 12) { st.v = 12; Object.values(st.players).forEach(p => { if (p.club && (p.sus || p.yc)) { const c = compOf(st.clubs[p.club] ? st.clubs[p.club].div : "A"); if (p.sus) (p.ss = {})[c] = [p.sus, p.susWhy || ""]; if (p.yc) (p.ycc = {})[c] = p.yc; } }); }
+  if (st.v < 14) { st.v = 14; // elencos reais novos (Séries B, C e D que estavam "a definir")
+    const F = typeof BR_FILL !== "undefined" ? BR_FILL : {};
+    for (const [id, sq] of Object.entries(F)) { const c = st.clubs[id]; if (!c || isHuman(st, id)) continue;
+      if (c.pids.filter(pid => !st.players[pid].v).length >= 12) continue;
+      const have = new Set(Object.values(st.players).filter(p => p.club && !p.v).map(p => p.n));
+      replaceSquad(st, id, parseSquad(sq).filter(p => !have.has(p.n))); assignNumbers(st, c, null, true); }
+  }
   if (st.v < 13) { st.v = 13; if (!st.regs && st.round === 0) { st.lgSlots = {}; regSetup(st); st.totalRounds = Math.max(...Object.keys(st.fixtures).map(k => lastIndex(st, k))) + 3; } }
   regNames(st);
   if (st.v < 11) { st.v = 11; if (!st.cont && st.round === 0 && st.ko) { contSetup(st, true); st.totalRounds = Math.max(st.totalRounds || 0, ...Object.keys(st.fixtures).map(k => lastIndex(st, k))) + 3; } }
