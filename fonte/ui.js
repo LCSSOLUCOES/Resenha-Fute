@@ -897,7 +897,7 @@ function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
   return `<div class="tpitch ${extraCls}"><div class="zone za">Ataque</div><div class="zone zm">Meio</div><div class="zone zd">Defesa</div><i class="box b1"></i><i class="box b2"></i>
     ${(vac || []).map((v, i) => { const r = roleAt(v.x, v.y), p = P(v.p); return `<div class="tok vacslot" data-vac="${i}" style="left:${v.x}%;top:${v.y}%" title="Posição vaga${p ? `: ${esc(p.n)} está fora` : ""}. Selecione um jogador e clique aqui."><span class="vacshirt">${POS_NAME[r]}</span><span>Vago</span><small>${p ? esc(p.n.split(" ").slice(-1)[0]) + " fora" : ROLE_NAME[r]}</small></div>`; }).join("")}
     ${ids.map(id => { const p = P(id), q = pos[id] || { x: 50, y: 50 }, r = roleAt(q.x, q.y), off = r !== p.p;
-      return `<div class="tok ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span>${esc(p.n.split(" ").slice(-1)[0])}</span><small>${POS_NAME[r]}${off ? "*" : ""} · ${p.f}</small></div>`; }).join("")}</div>`;
+      return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span class="tn${p.n.length > 18 ? " lg" : ""}">${esc(p.n)}</span><small>${POS_NAME[r]}${off ? "*" : ""} · ${p.f}</small></div>`; }).join("")}</div>`;
 }
 // arrastar no campinho: move o jogador; um toque sem arrastar conta como clique
 function bindPitch(root, onMove, onClick, onSwap) {
