@@ -8,7 +8,7 @@ const NETCFG = { url: "https://gqloeqwsdacplkvjvuvk.supabase.co", key: "sb_publi
 // para testar sem internet (abas do mesmo navegador): abra o jogo com #teste no fim do endereço
 if (location.hash.includes("teste")) NETCFG.url = "";
 const MAX_SEATS = 10;
-const PROF_KEYS = ["lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "style", "fkTaker", "tickets", "captain", "penTaker"];
+const PROF_KEYS = ["lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "style", "side", "fkTaker", "tickets", "captain", "penTaker"];
 const ONLINE_OPS = ["acceptNT", "answerNTRenew", "declineNT", "leaveNT", "setNTSquad", "preContract", "placeBid", "answerRetire", "rescindPlayer", "punishPlayer", "requestUpgrade", "setPrices", "executeBuy", "executeLoan", "promoteYouth", "signYouth", "buyPlayer", "sellPlayer", "renewPlayer", "answerOffer", "takeJob"];
 const LIGHT = "code,host,status,version,tag,opened_at,time_limit,lock,lock_at,opts";
 const SEAT_LIGHT = "room,slot,cid,coach,club,ready,tag,ready_at";

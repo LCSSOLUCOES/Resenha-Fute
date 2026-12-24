@@ -66,6 +66,15 @@ const STYLE_VS = {
   retranca: { posse: 0.95, contra: 0.95 },
 };
 function styleVs(a, b) { return ((STYLE_VS[a] || {})[b]) || 1; }
+// por onde o time ataca: pelo meio (meias de passe), pelas laterais (laterais/pontas com cruzamento ou velocidade) ou por todos os lados
+const SIDES = { todos: "Por todos os lados", meio: "Pelo meio", lados: "Pelas laterais" };
+function sideFx(st, s) {
+  if (!s || !s.side || s.side === "todos") return { att: 0, mid: 0, def: 0 };
+  const P = id => st.players[id], on = s.on.map(P).filter(Boolean), has = (p, t) => (p.tr || []).some(x => t.includes(x));
+  if (s.side === "meio") { const n = on.filter(p => p.p === "M" && has(p, ["Passe", "Visão de jogo", "Drible"])).length; return { att: Math.min(1.2, n * 0.4) - 0.2, mid: 0.6, def: 0 }; }
+  const n = on.filter(p => (p.p === "L" || p.p === "F" || p.p === "M") && has(p, ["Cruzamento", "Velocidade", "Drible"])).length, hd = on.filter(p => p.p === "F" && has(p, ["Cabeceio"])).length;
+  return { att: Math.min(1.4, n * 0.3 + hd * 0.3) - 0.2, mid: -0.3, def: -0.2 };
+}
 function styleFx(st, s, sty) { // ajuste dos setores conforme o elenco em campo
   const tr = t => s.on.reduce((n, id) => n + ((st.players[id].tr || []).includes(t) ? 1 : 0), 0);
   switch (sty) {
@@ -133,7 +142,7 @@ const MIN_POS = { G: 3, L: 4, Z: 4, M: 7, F: 5 };
 const MAX_SQUAD = 30;
 
 function newState(DATA) {
-  const st = { v: 14, bench: null, season: DATA.DATA_SEASON, round: 0, clubs: {}, players: {}, divisions: Object.fromEntries(Object.keys(LG).map(k => [k, []])), free: [], nextPid: 1, news: [], history: [], userClub: null, coach: "Técnico", lineup: null, formation: "4-4-2", posture: "eq", tickets: 1, board: { conf: 60 }, offer: null, pendingJobs: null, career: [] };
+  const st = { v: 15, bench: null, season: DATA.DATA_SEASON, round: 0, clubs: {}, players: {}, divisions: Object.fromEntries(Object.keys(LG).map(k => [k, []])), free: [], nextPid: 1, news: [], history: [], userClub: null, coach: "Técnico", lineup: null, formation: "4-4-2", posture: "eq", tickets: 1, board: { conf: 60 }, offer: null, pendingJobs: null, career: [] };
   const seen = new Set();
   const addClub = (row, div) => {
     const [id, name, short, uf, c1, c2, rep, squad0] = row;
@@ -221,7 +230,32 @@ function balanceDefense(st, club) {
   const need = Math.min(2 - L.length, Z.length - 3);
   if (need > 0) [...Z].sort((a, b) => hash(a.n) - hash(b.n)).slice(0, need).forEach(p => { p.p = "L"; p.tr = assignTraits(p); });
 }
+// clube com elenco real: nunca cria "A definir". Falta numa posição é coberta pela base do próprio clube
+// (promove o melhor garoto) ou por um jogador real sem clube. Vagas "A definir" só existem em clubes ainda sem elenco.
+const MIN_REAL = { G: 2, L: 2, Z: 3, M: 4, F: 3 };
 function fillVacancies(st, club) {
+  const real = club.pids.map(id => st.players[id]).filter(p => p && !p.v && !p.base);
+  if (real.length >= 11) {
+    for (const pos of POS_ORDER) {
+      let have = real.filter(p => p.p === pos).length;
+      while (have < MIN_REAL[pos]) {
+        const kid = club.pids.map(id => st.players[id]).filter(p => p && p.base && p.p === pos).sort((a, b) => b.f - a.f)[0];
+        if (kid) { kid.base = false; have++; continue; }
+        const lvl = real.length ? real.reduce((s, p) => s + p.f, 0) / real.length : 55;
+        const fa = (st.free || []).map(id => st.players[id]).filter(p => p && !p.v && !p.retired && p.p === pos && p.a <= 34).sort((a, b) => Math.abs(a.f - lvl + 4) - Math.abs(b.f - lvl + 4))[0];
+        if (fa) { st.free = st.free.filter(x => x !== fa.id); fa.club = club.id; club.pids.push(fa.id); fa.sal = playerSalary(fa, club.div); fa.ct = st.season + 1; if (club.pids.some(x => x !== fa.id && st.players[x].num === fa.num)) fa.num = freeNumber(st, club, fa.p); have++; if (st.userClub === club.id && st.news) st.news.unshift(`📝 ${fa.n} (${POS_LONG[pos]}, sem clube) foi contratado para completar o elenco.`); continue; }
+        // sem base e sem livre: compra um reserva de um clube que tem sobra nessa posição (de divisão igual ou mais fraca)
+        const di = divRank(club.div), src = Object.values(st.clubs).filter(o => o.id !== club.id && !isHuman(st, o.id) && divRank(o.div) >= di )
+          .map(o => ({ o, l: o.pids.map(id => st.players[id]).filter(p => p && !p.v && !p.base && p.p === pos && !p.loan) })).filter(x => x.l.length > MIN_REAL[pos] + 1).sort((x, y) => (y.o.cc === club.cc) - (x.o.cc === club.cc)).slice(0, 12);
+        const pk = src.length ? src[Math.floor(Math.random() * src.length)] : null;
+        if (pk) { const p = pk.l.sort((a, b) => a.f - b.f)[0], fee = Math.round(p.val * 0.6); pk.o.pids = pk.o.pids.filter(x => x !== p.id); pk.o.money += fee; club.money -= fee; p.club = club.id; club.pids.push(p.id); p.sal = playerSalary(p, club.div); if (club.pids.some(x => x !== p.id && st.players[x].num === p.num)) p.num = freeNumber(st, club, p.p); have++; if (st.userClub === club.id && st.news) st.news.unshift(`📝 ${p.n} (${POS_LONG[pos]}) veio do ${pk.o.name} por R$ ${fmtMoney(fee)} para completar o elenco.`); continue; }
+        break;
+      }
+    }
+    // tira vagas "A definir" que tenham sobrado num clube com elenco real
+    club.pids.filter(id => st.players[id] && st.players[id].v).forEach(id => { club.pids = club.pids.filter(x => x !== id); delete st.players[id]; });
+    return;
+  }
   const count = { G: 0, L: 0, Z: 0, M: 0, F: 0 };
   club.pids.forEach(id => { if (!st.players[id].base) count[st.players[id].p]++; });
   for (const pos of POS_ORDER) {
@@ -864,7 +898,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["side", "scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1606,7 +1640,7 @@ function createMatch(st, h, a, ko, comp) {
     if (!bench || !bench.length) bench = autoBench(st, id, on);
     let pos = null;
     if (user) { pos = {}; const fl = M.lineup ? fillLineup(st, id).tac : {}, def = defaultPositions(st, on, form); on.forEach(pid => { pos[pid] = fl[pid] || (M.tactic && M.tactic[pid]) || def[pid]; }); }
-    return { id, user, me: id === st.userClub, on, bench, form, pos, post: user ? M.posture : "eq", sty: user ? (M.style || "eq") : null, mark: user ? (M.marking || "mod") : (Math.random() < 0.2 ? "duro" : "mod"), subs: MAX_SUBS, out: 0, yel: {} };
+    return { id, user, me: id === st.userClub, on, bench, form, pos, post: user ? M.posture : "eq", sty: user ? (M.style || "eq") : null, side: user ? (M.side || "todos") : null, mark: user ? (M.marking || "mod") : (Math.random() < 0.2 ? "duro" : "mod"), subs: MAX_SUBS, out: 0, yel: {} };
   };
   const blank = () => ({ posse: 0, fin: 0, alvo: 0, esc: 0, falta: 0, amar: 0, verm: 0 });
   const m = { h, a, ko: ko || null, stats: { [h]: blank(), [a]: blank() }, min: 0, hg: 0, ag: 0, ev: [], S: { [h]: side(h), [a]: side(a) }, played: [], needSub: null, done: false };
@@ -1633,6 +1667,7 @@ function recalc(st, m) {
   [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const cap = s.capSet && s.on.includes(s.capSet) ? s.capSet : captainOf(st, cid, s.on); s.cap = cap; if (cap) { const b = 0.6 + ((st.players[cap].tr || []).includes("Liderança") ? 0.6 : 0); t.att += b; t.def += b; t.mid += b; } });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const M = s.user && mgrData(st, s.id); if (M && M.mode === "presidente" && M.coachP) { const b = (M.coachP.q - 3) * 0.6; t.att += b; t.def += b; t.mid += b; } else if (M && M.mode === "presidente") { t.att -= 1.5; t.def -= 1.5; t.mid -= 1.5; } });
   [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const f = matchFade(st, m, s, cid); t.att -= f; t.def -= f; t.mid -= f; s.fade = f; });
+  [[th, sh], [ta, sa]].forEach(([t, s]) => { const f = sideFx(st, s); t.att += f.att; t.mid += f.mid; t.def += f.def; });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const f = styleFx(st, s, s.sty); t.att += f.att; t.def += f.def; t.mid += f.mid; s.sfx = f; });
   m.th = th; m.ta = ta;
   const refl = s => s.on.some(id => st.players[id].p === "G" && (st.players[id].tr || []).includes("Reflexo")) ? 0.95 : 1;
@@ -1947,15 +1982,19 @@ function wageCheck(st, sal) {
 // técnico pede à diretoria para pôr (ou tirar) um jogador à venda
 function listForSale(st, pid, on) {
   const p = st.players[pid]; if (!p || p.club !== st.userClub || p.v || p.loan) return { ok: false, msg: "Não é possível." };
-  p.sale = !!on;
+  p.sale = !!on; p.saleTries = 0; p.saleNote = on ? (windowOpen(st) ? "A diretoria vai oferecer a outros clubes." : "Aguardando a janela de transferências.") : null;
   return { ok: true, msg: on ? `Pedido feito: a diretoria vai procurar comprador para ${p.n}${windowOpen(st) ? "" : " quando a janela abrir"}.` : `${p.n} saiu da lista de venda.` };
 }
 function boardSell(st, p, mult, why) {
-  const c = st.clubs[st.userClub], di = divRank(c.div), price = Math.round(p.val * mult);
-  const buyers = Object.values(st.clubs).filter(b => b.id !== c.id && !isHuman(st, b.id) && b.money > price * 1.3 + p.sal * 6 && divRank(b.div) <= di + 1);
+  const c = st.clubs[st.userClub], price = Math.round(p.val * mult);
+  const buyers = Object.values(st.clubs).filter(b => b.id !== c.id && !isHuman(st, b.id) && b.money > price * 1.1 + p.sal * 3 && b.pids.length < 38);
   if (!buyers.length) return false;
-  const same = buyers.filter(b => b.cc === c.cc), b = pick(same.length ? same : buyers);
-  b.money -= price; c.money += price; finAdd(st, "other", price); movePlayer(st, p.id, b.id); p.sale = false; p.sal = playerSalary(p, b.div);
+  // compradores do nível do jogador (time grande não compra reserva fraco)
+  const avg = b => { const l = b.pids.map(id => st.players[id]).filter(x => x && !x.v && !x.base); return l.length ? l.reduce((s, x) => s + x.f, 0) / l.length : 50; };
+  const fit = buyers.filter(b => avg(b) <= p.f + 6), pool = fit.length ? fit : [];
+  if (!pool.length) return false;
+  const same = pool.filter(b => b.cc === c.cc), b = pick(same.length ? same : pool);
+  b.money -= price; c.money += price; finAdd(st, "other", price); movePlayer(st, p.id, b.id); p.sale = false; p.saleNote = null; p.saleTries = 0; p.sal = playerSalary(p, b.div);
   st.tBudget = (st.tBudget || 0) + Math.round(price * (why ? 0 : 0.5));
   st.news.unshift(`💼 A diretoria vendeu ${p.n} ao ${b.name} por R$ ${fmtMoney(price)}${why ? ` — ${why}` : " (pedido do técnico; metade entra na verba de contratações)"}.`);
   st._lastSale = st.round; return true;
@@ -1966,7 +2005,7 @@ function scoutAdd(st, q) {
   if (!isTecnico(st)) return { ok: false, msg: "Só no modo técnico." };
   if (!q || !TRAITS[q.pos]) return { ok: false, msg: "Escolha a posição." };
   st.scout = st.scout || []; if (st.scout.filter(r => r.status === "open").length >= 3) return { ok: false, msg: "Máximo de 3 pedidos abertos." };
-  const r = { id: Date.now() % 1e9 + Math.floor(Math.random() * 1000), pos: q.pos, tr: (q.tr || []).filter(t => TRAITS[q.pos].includes(t)), foot: q.foot || "", ageMax: +q.ageMax || 40, fMin: +q.fMin || 0, since: st.round, season: st.season, status: "open", tries: 0, note: "" };
+  const r = { id: Date.now() % 1e9 + Math.floor(Math.random() * 1000), urg: +q.urg || 0, pos: q.pos, tr: (q.tr || []).filter(t => TRAITS[q.pos].includes(t)), foot: q.foot || "", ageMax: +q.ageMax || 40, fMin: +q.fMin || 0, since: st.round, season: st.season, status: "open", tries: 0, note: "" };
   st.scout.unshift(r); return { ok: true, msg: `Pedido enviado à diretoria: ${POS_LONG[r.pos]}${r.fMin ? `, força ${r.fMin}+` : ""}.`, r };
 }
 function scoutCancel(st, id) { const r = (st.scout || []).find(x => x.id === id); if (r && r.status === "open") { r.status = "cancel"; r.note = "Cancelado pelo técnico."; } }
@@ -1985,13 +2024,15 @@ function boardScout(st) {
   if (!windowOpen(st)) { open.forEach(r => r.note = "Aguardando a janela de transferências abrir."); return; }
   if (st.finCrisis) { open.forEach(r => r.note = "Diretoria segurou as compras: contas no limite."); return; }
   for (const r of open) {
-    r.tries++; const strict = r.tries <= 3, di = divRank(me.div);
+    r.tries++; const strict = r.tries <= [3, 2, 1][r.urg || 0], di = divRank(me.div), cap = (st.tBudget || 0) * [1, 1.15, 1.4][r.urg || 0];
     const pool = Object.values(st.players).filter(p => p.club && p.club !== me.id && !p.v && !p.base && !p.loan && p.p === r.pos && !isHuman(st, p.club) && divRank(st.clubs[p.club].div) >= di - 1);
     const cand = pool.map(p => { const f = scoutFit(r, p, strict); return { p, s: f < 0 ? -1 : f + (st.clubs[p.club].cc === me.cc ? 5 : 0), cost: askPrice(st, p), sal: Math.max(p.sal, playerSalary(p, me.div)) }; })
-      .filter(x => x.s >= 0 && x.cost <= (st.tBudget || 0) && x.cost <= me.money * 0.6 && !wageCheck(st, x.sal)).sort((a, b) => b.s - a.s);
+      .filter(x => x.s >= 0 && x.cost <= cap && x.cost <= me.money * (r.urg === 2 ? 0.75 : 0.6) && !wageCheck(st, x.sal)).sort((a, b) => b.s - a.s);
     if (!cand.length) { r.note = strict ? `Procurando (${r.tries}ª rodada): ninguém com esse perfil cabe na verba de R$ ${fmtMoney(st.tBudget || 0)}.` : `Ampliou a busca (sem exigir pé/qualidade), mas nada cabe na verba de R$ ${fmtMoney(st.tBudget || 0)}.`; if (r.tries >= 8) { r.status = "fail"; r.note = "A diretoria não encontrou ninguém dentro das condições do clube."; } continue; }
-    if (Math.random() < 0.35) { r.note = `Negociando com ${cand.length > 1 ? "alguns jogadores" : "um jogador"}...`; continue; }
+    if (r.urg >= 1 && r.tries % 2 === 0 && st.news) st.news.unshift(`📣 O técnico cobrou a diretoria: contratação ${r.urg === 2 ? "MUITO urgente" : "urgente"} de ${POS_LONG[r.pos].toLowerCase()}.`);
+    if (Math.random() < [0.35, 0.15, 0][r.urg || 0]) { r.note = `Negociando com ${cand.length > 1 ? "alguns jogadores" : "um jogador"}...`; continue; }
     const x = cand[Math.floor(Math.random() * Math.min(3, cand.length))], from = st.clubs[x.p.club].name;
+    if (x.cost > (st.tBudget || 0)) st.tBudget = x.cost; // pedido urgente: a diretoria completa a verba
     const res = executeBuy(st, x.p.id, x.cost, false, { years: 2, sal: x.sal });
     if (res.ok) { r.status = "done"; r.got = x.p.id; r.note = `Contratado: ${x.p.n} (${from}), força ${x.p.f}, ${x.p.a} anos, por R$ ${fmtMoney(x.cost)}${strict ? "" : " — perfil parecido, mesma posição"}.`; st.news.unshift(`💼 Departamento técnico: a diretoria contratou ${x.p.n}, ${POS_LONG[r.pos].toLowerCase()}, do ${from} por R$ ${fmtMoney(x.cost)}.`); }
     else r.note = res.msg;
@@ -2004,7 +2045,13 @@ function boardFinance(st) {
   const real = () => c.pids.filter(id => !st.players[id].v && !st.players[id].base).length;
   const flow = cashFlow(st), left = Math.max(6, 38 - st.round), win = windowOpen(st);
   // 1) jogadores que o técnico pôs à venda
-  if (win) c.pids.map(id => st.players[id]).filter(p => p.sale).forEach(p => { if (real() > 16 && Math.random() < 0.45) boardSell(st, p, 0.8 + Math.random() * 0.2); });
+  c.pids.map(id => st.players[id]).filter(p => p.sale).forEach(p => {
+    if (!win) { const nx = WINDOWS.find(([a]) => a > st.round); p.saleNote = `Aguardando a janela${nx ? ` (abre na rodada ${nx[0] + 1})` : " da próxima temporada"}.`; return; }
+    if (real() <= 16) { p.saleNote = "A diretoria segurou: o elenco ficaria curto demais."; return; }
+    p.saleTries = (p.saleTries || 0) + 1; const mult = Math.max(0.45, 0.95 - p.saleTries * 0.1);
+    if (Math.random() < 0.75 && boardSell(st, p, mult)) return;
+    p.saleNote = `Oferecido a outros clubes por ${Math.round(mult * 100)}% do valor; ainda sem interessados.`;
+  });
   // 2) responsabilidade financeira: caixa no vermelho ou que acaba antes do fim da temporada
   const crisis = c.money < 0 || (flow < 0 && c.money + flow * Math.min(left, 12) < 0);
   st.finCrisis = crisis;
@@ -2594,6 +2641,7 @@ function migrate(st) {
   Object.values(st.players).forEach(p => { if (p.orig === undefined) p.orig = p.club && !p.v ? p.club : null; });
   if (!st.nt && NTL.length) ntSeason(st);
   if (st.v < 12) { st.v = 12; Object.values(st.players).forEach(p => { if (p.club && (p.sus || p.yc)) { const c = compOf(st.clubs[p.club] ? st.clubs[p.club].div : "A"); if (p.sus) (p.ss = {})[c] = [p.sus, p.susWhy || ""]; if (p.yc) (p.ycc = {})[c] = p.yc; } }); }
+  if (st.v < 15) { st.v = 15; Object.values(st.clubs).forEach(c => fillVacancies(st, c)); if (st.lineup) { st.lineup = st.lineup.filter(id => st.players[id]); st.bench = (st.bench || []).filter(id => st.players[id]); } }
   if (st.v < 14) { st.v = 14; // elencos reais novos (Séries B, C e D que estavam "a definir")
     const F = typeof BR_FILL !== "undefined" ? BR_FILL : {};
     for (const [id, sq] of Object.entries(F)) { const c = st.clubs[id]; if (!c || isHuman(st, id)) continue;
