@@ -942,7 +942,7 @@ const NT_SQUAD = { G: 3, L: 4, Z: 5, M: 8, F: 6 }; // 26 convocados
 const ELI_ROUNDS = [[7, 8], [22, 23], [29, 30], [35, 36]];  // datas FIFA (2 jogos por janela, fora do período dos torneios)
 const SLOT_ROUND = ELI_ROUNDS.flat();
 const TOUR_START = 13;                              // torneios no meio do ano (rodadas 14 em diante)
-const NT_EXTRA = ["ntCoach", "ntSquad", "ntFormation", "ntOffers", "ntRenew", "ntUntil", "ntOfferN", "ntOfferWhen"];
+const NT_EXTRA = ["ntSquadFor", "ntCoach", "ntSquad", "ntFormation", "ntOffers", "ntRenew", "ntUntil", "ntOfferN", "ntOfferWhen"];
 MKEYS.push(...NT_EXTRA);
 
 function ntPlayerNat(st, p) {

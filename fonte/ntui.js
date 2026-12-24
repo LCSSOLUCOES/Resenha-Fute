@@ -71,9 +71,10 @@ function ntSquadModal(code) {
     <div class="scroll" style="max-height:60vh"><table><thead><tr><th>Pos</th><th>Jogador</th><th>Clube</th><th class="n">Idade</th><th class="n">Força</th></tr></thead><tbody>${sq.map(p => `<tr><td>${posTag(p.p)}</td><td>${esc(p.n)}</td><td class="mute">${p.club && club(p.club) ? esc(club(p.club).name) : "sem clube"}</td><td class="n">${p.a}</td><td class="n">${p.f}</td></tr>`).join("")}</tbody></table></div>
     <div class="row"><button class="ghost" onclick="closeModal()">Fechar</button></div>`);
 }
-function ntCallModal() {
+function ntCallModal(opt = {}) {
   // como no Brasfoot: lista por posição, do mais forte para o mais fraco (de 8 a 30 por posição)
-  const code = st.ntCoach, pool = ntPool(st, code), sel = new Set(ntSquad(st, code));
+  // opt.forKey: convocação obrigatória para um campeonato; começa com a última lista do técnico (ou vazia)
+  const code = st.ntCoach, pool = ntPool(st, code), sel = new Set(opt.forKey ? (st.ntSquad || []).filter(id => st.players[id] && st.players[id].nat === code) : ntSquad(st, code));
   ui.ntPos = ui.ntPos || "G";
   const byPos = {}; POS_ORDER.forEach(k => { byPos[k] = pool.filter(p => p.p === k).sort((a, b) => b.f - a.f || a.a - b.a).slice(0, 30); });
   const cnt = k => [...sel].filter(id => st.players[id] && st.players[id].p === k).length;
@@ -96,11 +97,12 @@ function ntCallModal() {
     <div class="row" id="ntposbar" style="gap:6px;flex-wrap:wrap">${POS_ORDER.map(k => `<button class="ghost sm" data-ntpos="${k}">${esc(POS_LONG[k] || k)} (<i>0</i>)</button>`).join("")}</div>
     <p id="ntsum" style="margin:8px 0"></p>
     <div class="scroll" style="max-height:52vh"><table><thead><tr><th></th><th class="n">#</th><th>Jogador</th><th>Posição</th><th class="n">Idade</th><th>Força</th><th>Pé</th><th>Características</th><th>Clube</th><th>Cond.</th></tr></thead><tbody id="ntbody"></tbody></table></div>
-    <div class="row"><button class="gold" id="ntsave">Confirmar convocação</button><button class="ghost" id="ntauto">Usar convocação automática</button><button class="ghost" onclick="closeModal()">Cancelar</button></div>`, true);
+    ${opt.forKey ? `<p style="margin:6px 0"><b>📋 Convocação para ${esc(ntKeyName(opt.forKey))}.</b> A seleção só entra em campo depois que você confirmar a lista.</p>` : ""}
+    <div class="row"><button class="gold" id="ntsave">Confirmar convocação</button><button class="ghost" id="ntauto">${opt.forKey ? "Marcar os melhores de cada posição" : "Usar convocação automática"}</button><button class="ghost" onclick="closeModal()">${opt.forKey ? "Depois" : "Cancelar"}</button></div>`, true);
   $("ntposbar").querySelectorAll("[data-ntpos]").forEach(b => b.onclick = () => { ui.ntPos = b.dataset.ntpos; draw(); });
   draw();
-  $("ntsave").onclick = () => { const r = setNTSquad(st, [...sel]); toast(r.msg); if (r.ok) { closeModal(); save(true); vSel(); } };
-  $("ntauto").onclick = () => { st.ntSquad = null; closeModal(); save(true); vSel(); };
+  $("ntsave").onclick = () => { const r = setNTSquad(st, [...sel]); toast(r.msg); if (r.ok) { if (opt.forKey) st.ntSquadFor = opt.forKey + "@" + st.season; closeModal(); save(true); if (opt.then) opt.then(); else if (tab === "selecoes") vSel(); else render(); } };
+  $("ntauto").onclick = () => { if (opt.forKey) { const saved = st.ntSquad; st.ntSquad = null; ntSquad(st, code).forEach(id => sel.add(id)); st.ntSquad = saved; return draw(); } st.ntSquad = null; closeModal(); save(true); vSel(); };
 }
 function showNTOffers() {
   const offers = st.ntOffers; if (!offers || !offers.length) return;
@@ -133,16 +135,22 @@ function ntBreakCard() {
   const head = `<div class="h">🌎 Pausa para as seleções</div><p class="mute" style="margin-top:0">${esc(comps.join(" · "))}. O campeonato dos clubes está parado e volta na rodada ${st.round + 1} quando as seleções terminarem.</p>`;
   if (mine) return head + `<div class="mute">${esc(ntKeyName(mine.key))} · ${esc(mine.fase)}${mine.ko ? " · prorrogação e pênaltis se empatar" : ""}</div>
     <div class="fx"><div class="tm">${ntBadge(mine.h, 60)}${esc(NT_NAME[mine.h])}</div><div class="vs">×</div><div class="tm">${ntBadge(mine.a, 60)}${esc(NT_NAME[mine.a])}</div></div>
-    ${st.ntSquad ? "" : `<p class="mute" style="text-align:center">Você ainda não fez a convocação: a seleção vai a campo com os melhores disponíveis. Convoque na aba Seleções.</p>`}
-    <div class="row" style="justify-content:center"><button class="gold" id="ntplay">Jogar partida</button><button class="ghost" id="ntsim">Simular rápido</button></div>
+    ${st.ntSquadFor !== mine.key + "@" + st.season ? `<p style="text-align:center;margin:8px 0"><b>📋 Antes de jogar, faça a convocação para ${esc(ntKeyName(mine.key))}.</b></p><div class="row" style="justify-content:center"><button class="gold" id="ntcall">📋 Convocar jogadores</button></div>`
+      : `<div class="row" style="justify-content:center"><button class="gold" id="ntplay">Jogar partida</button><button class="ghost" id="ntsim">Simular rápido</button><button class="ghost" id="ntcall2">📋 Ver convocação</button></div>`}
     ${show.length ? `<p class="mute" style="margin:10px 0 4px">Outros jogos:</p>${show.map(row).join("")}` : ""}`;
   return head + `${show.map(row).join("")}${plan.length > show.length ? `<p class="mute">e mais ${plan.length - show.length} jogo(s).</p>` : ""}<div class="row" style="justify-content:center;margin-top:10px"><button class="gold" id="ntadv">Ver resultados das seleções</button></div>`;
 }
 function ntBreakBind() {
   const plan = ntDayPlan(st), my = st.ntCoach, mine = my ? plan.find(f => f.h === my || f.a === my) : null;
   const go = () => { ntDay(st); afterRound(); };
-  $("ntadv") && ($("ntadv").onclick = go); $("ntsim") && ($("ntsim").onclick = go);
-  $("ntplay") && ($("ntplay").onclick = () => ntLive(mine));
+  const need = mine && st.ntSquadFor !== mine.key + "@" + st.season;
+  $("ntadv") && ($("ntadv").onclick = go);
+  $("ntsim") && ($("ntsim").onclick = () => need ? ntCallModal({ forKey: mine.key, then: go }) : go());
+  $("ntplay") && ($("ntplay").onclick = () => need ? ntCallModal({ forKey: mine.key, then: () => ntLive(mine) }) : ntLive(mine));
+  $("ntcall") && ($("ntcall").onclick = () => ntCallModal({ forKey: mine.key }));
+  $("ntcall2") && ($("ntcall2").onclick = () => ntCallModal({ forKey: mine.key }));
+  // abre a convocação sozinha quando começa um campeonato novo
+  if (need && ui.ntAsked !== mine.key + st.season) { ui.ntAsked = mine.key + st.season; setTimeout(() => ntCallModal({ forKey: mine.key }), 300); }
 }
 // jogo da seleção ao vivo: mesma tela dos clubes (narração, intervalo, substituições)
 function ntLive(f) {
