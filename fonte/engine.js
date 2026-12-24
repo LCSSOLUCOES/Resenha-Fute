@@ -624,7 +624,7 @@ function finishRound(st) {
   forEachMgr(st, () => {
     if (st.inv) { clubRound(st, r); maybeBaseOffer(st); }
     st.fin = st.finCur || null; st.finCur = null;
-    boardReview(st); maybeOffer(st); ntOfferRound(st); sponsorRound(st); presidentRound(st); boardFinance(st);
+    boardReview(st); maybeOffer(st); ntOfferRound(st); sponsorRound(st); presidentRound(st); boardFinance(st); boardScout(st);
   });
   return r;
 }
@@ -864,7 +864,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1916,7 +1916,7 @@ function hireCoach(st, o) {
 // técnico: a diretoria libera uma verba para contratações a cada temporada
 function setBudget(st) {
   boardTrim(st);
-  const c = st.clubs[st.userClub], gap = Math.max(0, weeklyWages(st, c) - ((st.tv && st.tv[c.div]) || 0)) * 38;
+  const c = st.clubs[st.userClub], prev = (st._mh || []).length >= 4 ? cashFlow(st) : null, inc = ((st.tv && st.tv[c.div]) || 0) * 1.3 + ((st.sponsor && st.sponsor.perRound) || 0), gap = Math.max(0, prev != null ? -prev : weeklyWages(st, c) - inc) * 38;
   st.tBudget = Math.max(0, Math.round((c.money - gap) * 0.3 / 10) * 10); st._mh = [];
 }
 // fluxo de caixa real por rodada (média das últimas rodadas; no começo, folha contra cota de TV)
@@ -1946,6 +1946,41 @@ function boardSell(st, p, mult, why) {
   st.tBudget = (st.tBudget || 0) + Math.round(price * (why ? 0 : 0.5));
   st.news.unshift(`💼 A diretoria vendeu ${p.n} ao ${b.name} por R$ ${fmtMoney(price)}${why ? ` — ${why}` : " (pedido do técnico; metade entra na verba de contratações)"}.`);
   st._lastSale = st.round; return true;
+}
+// ----- Departamento técnico: o técnico pede um perfil e a diretoria procura e compra -----
+// pedido: { id, pos, tr: [qualidades, basta uma], foot: ""|"Destro"|"Canhoto", ageMax, fMin, since, status, tries, note }
+function scoutAdd(st, q) {
+  if (!isTecnico(st)) return { ok: false, msg: "Só no modo técnico." };
+  if (!q || !TRAITS[q.pos]) return { ok: false, msg: "Escolha a posição." };
+  st.scout = st.scout || []; if (st.scout.filter(r => r.status === "open").length >= 3) return { ok: false, msg: "Máximo de 3 pedidos abertos." };
+  const r = { id: Date.now() % 1e9 + Math.floor(Math.random() * 1000), pos: q.pos, tr: (q.tr || []).filter(t => TRAITS[q.pos].includes(t)), foot: q.foot || "", ageMax: +q.ageMax || 40, fMin: +q.fMin || 0, since: st.round, season: st.season, status: "open", tries: 0, note: "" };
+  st.scout.unshift(r); return { ok: true, msg: `Pedido enviado à diretoria: ${POS_LONG[r.pos]}${r.fMin ? `, força ${r.fMin}+` : ""}.`, r };
+}
+function scoutCancel(st, id) { const r = (st.scout || []).find(x => x.id === id); if (r && r.status === "open") { r.status = "cancel"; r.note = "Cancelado pelo técnico."; } }
+// quanto o jogador combina com o pedido; strict = tudo que o técnico pediu
+function scoutFit(r, p, strict) {
+  const tr = !r.tr.length || (p.tr || []).some(t => r.tr.includes(t)), ft = !r.foot || footOf(p) === r.foot || footOf(p) === "Ambidestro";
+  const ag = p.a <= r.ageMax + (strict ? 0 : 2), fo = p.f >= r.fMin - (strict ? 0 : 3);
+  if (strict && !(tr && ft && ag && fo)) return -1; if (!strict && !(ag && fo)) return -1;
+  return p.f * 2 + (tr ? 12 : 0) + (ft ? 6 : 0) - Math.max(0, p.a - 27) * 1.5 ;
+}
+function boardScout(st) {
+  if (!isTecnico(st) || st.mgrs || !st.scout) return;
+  const me = st.clubs[st.userClub], open = st.scout.filter(r => r.status === "open"); if (!open.length) return;
+  if (!windowOpen(st)) { open.forEach(r => r.note = "Aguardando a janela de transferências abrir."); return; }
+  if (st.finCrisis) { open.forEach(r => r.note = "Diretoria segurou as compras: contas no limite."); return; }
+  for (const r of open) {
+    r.tries++; const strict = r.tries <= 3, di = divRank(me.div);
+    const pool = Object.values(st.players).filter(p => p.club && p.club !== me.id && !p.v && !p.base && !p.loan && p.p === r.pos && !isHuman(st, p.club) && divRank(st.clubs[p.club].div) >= di - 1);
+    const cand = pool.map(p => { const f = scoutFit(r, p, strict); return { p, s: f < 0 ? -1 : f + (st.clubs[p.club].cc === me.cc ? 5 : 0), cost: askPrice(st, p), sal: Math.max(p.sal, playerSalary(p, me.div)) }; })
+      .filter(x => x.s >= 0 && x.cost <= (st.tBudget || 0) && x.cost <= me.money * 0.6 && !wageCheck(st, x.sal)).sort((a, b) => b.s - a.s);
+    if (!cand.length) { r.note = strict ? `Procurando (${r.tries}ª rodada): ninguém com esse perfil cabe na verba de R$ ${fmtMoney(st.tBudget || 0)}.` : `Ampliou a busca (sem exigir pé/qualidade), mas nada cabe na verba de R$ ${fmtMoney(st.tBudget || 0)}.`; if (r.tries >= 8) { r.status = "fail"; r.note = "A diretoria não encontrou ninguém dentro das condições do clube."; } continue; }
+    if (Math.random() < 0.35) { r.note = `Negociando com ${cand.length > 1 ? "alguns jogadores" : "um jogador"}...`; continue; }
+    const x = cand[Math.floor(Math.random() * Math.min(3, cand.length))], from = st.clubs[x.p.club].name;
+    const res = executeBuy(st, x.p.id, x.cost, false, { years: 2, sal: x.sal });
+    if (res.ok) { r.status = "done"; r.got = x.p.id; r.note = `Contratado: ${x.p.n} (${from}), força ${x.p.f}, ${x.p.a} anos, por R$ ${fmtMoney(x.cost)}${strict ? "" : " — perfil parecido, mesma posição"}.`; st.news.unshift(`💼 Departamento técnico: a diretoria contratou ${x.p.n}, ${POS_LONG[r.pos].toLowerCase()}, do ${from} por R$ ${fmtMoney(x.cost)}.`); }
+    else r.note = res.msg;
+  }
 }
 // técnico: a diretoria cuida das contas a cada rodada
 function boardFinance(st) {
@@ -2578,4 +2613,4 @@ function migrateV2(st) {
   st.expected = expectedPos(st, st.userClub);
 }
 
-if (typeof module !== "undefined") module.exports = { careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };
+if (typeof module !== "undefined") module.exports = { scoutAdd, scoutCancel, boardScout, careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };

@@ -185,7 +185,7 @@ function startGame() {
 }
 
 // ---------- Estrutura ----------
-const TABS = [["inicio", "Início"], ["carreira", "Minha carreira"], ["elenco", "Elenco"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
+const TABS = [["inicio", "Início"], ["carreira", "Minha carreira"], ["elenco", "Elenco"], ["depto", "Depto. técnico"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
 $("hgear").onclick = () => { tab = "salvar"; render(); setTimeout(() => $("cfgcard") && $("cfgcard").scrollIntoView({ block: "start" }), 0); };
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (b) { tab = b.dataset.t; ui.sel = null; render(); window.scrollTo(0, 0); } };
 const setHH = () => { const h = document.querySelector("header.top"); if (h && h.offsetHeight) document.documentElement.style.setProperty("--hh", h.offsetHeight + "px"); };
@@ -211,10 +211,10 @@ function render() {
   $("hbadge").innerHTML = badge(c, 42); $("hname").textContent = c.name;
   $("hmeta").textContent = `${divFull(c.div)} ${st.season} · Rodada ${st.round + 1} · ${st.coach}`;
   $("hmoney").textContent = money(c.money);
-  $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  $("tabs").innerHTML = TABS.filter(([k]) => k !== "depto" || isTecnico(st)).map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   { const on = $("tabs").querySelector(".on"), T = $("tabs"); if (on && T.scrollWidth > T.clientWidth) T.scrollLeft = Math.max(0, on.offsetLeft - (T.clientWidth - on.offsetWidth) / 2); }
   setHH();
-  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel, carreira: vCarreira })[tab]();
+  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel, carreira: vCarreira, depto: vDepto })[tab]();
   if (ON) { updateNetHeader(); if (tab === "inicio") onlineHome(); }
   if (ON && ON.busy) return; // online: avisos só depois de assistir à rodada
   if (st.pendingJobs && !isPresidente(st)) showJobs(true);

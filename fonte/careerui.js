@@ -197,3 +197,28 @@ function vCarreira() {
       ${hist.map(x => { const S = C.seasons && C.seasons[x.season], cl = club(x.user); return `<div class="cri"><span class="ic">${cl ? badge(cl, 26) : ""}</span><span><b>${x.season} · ${esc(cl ? cl.name : "")}</b><small class="mute">${x.pos}º na ${esc(divFull(x.div))}${S ? ` · ${S.v}V ${S.e}E ${S.d}D` : ""}</small></span></div>`; }).join("")}
       ${(st.career || []).map(x => `<div class="cri"><span class="ic">🚪</span><span><b>Saiu do ${esc(x.club)}</b><small class="mute">${x.until}, rodada ${x.round}</small></span></div>`).join("")}</div></div>`;
 }
+
+// ---------- Departamento técnico (modo técnico): pedidos de contratação para a diretoria ----------
+function vDepto() {
+  if (!isTecnico(st)) { tab = "inicio"; return render(); }
+  const q = ui.scoutQ = ui.scoutQ || { pos: "M", tr: [], foot: "", ageMax: 30, fMin: 0 }, c = club(st.userClub);
+  const avgPos = p => { const l = c.pids.map(id => st.players[id]).filter(x => !x.v && x.p === p).sort((a, b) => b.f - a.f).slice(0, 3); return l.length ? Math.round(l.reduce((s, x) => s + x.f, 0) / l.length) : 0; };
+  const REQ = st.scout || [], stat = { open: "🔎 Procurando", done: "✅ Contratado", fail: "❌ Não encontrou", cancel: "✖ Cancelado" };
+  $("view").innerHTML = `<div class="card"><div class="h">📋 Novo pedido à diretoria</div>
+    <p class="mute" style="margin-top:0">A diretoria procura na janela de transferências alguém parecido, dentro da verba (<b>${money(st.tBudget || 0)}</b>) e do salário que o clube aguenta. Ela pode afrouxar pé, qualidade, idade e força, mas <b>nunca muda a posição</b>.</p>
+    <div class="dform">
+      <label class="pickl"><small>Posição</small><select id="sqpos">${Object.entries(POS_LONG).map(([k, v]) => `<option value="${k}" ${q.pos === k ? "selected" : ""}>${v} (seus 3 melhores: força ${avgPos(k)})</option>`).join("")}</select></label>
+      <div class="pickl"><small>Qualidades (basta ter uma)</small><div class="trchips">${TRAITS[q.pos].map(t => `<button class="${q.tr.includes(t) ? "gold" : "ghost"} sm" data-sqtr="${esc(t)}">${esc(t)}</button>`).join("")}</div></div>
+      <label class="pickl"><small>Pé</small><select id="sqfoot"><option value="">Tanto faz</option><option value="Destro" ${q.foot === "Destro" ? "selected" : ""}>Direito</option><option value="Canhoto" ${q.foot === "Canhoto" ? "selected" : ""}>Esquerdo</option></select></label>
+      <label class="pickl"><small>Idade máxima</small><input id="sqage" type="number" min="17" max="40" value="${q.ageMax}"></label>
+      <label class="pickl"><small>Força mínima</small><input id="sqf" type="number" min="0" max="99" value="${q.fMin}"></label>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="gold" id="sqsend">📨 Enviar pedido à diretoria</button></div></div>
+    <div class="card"><div class="h">Pedidos</div>${REQ.length ? `<div class="crlist">${REQ.slice(0, 12).map(r => `<div class="cri"><span class="ic">${posTag(r.pos)}</span><span style="flex:1"><b>${POS_LONG[r.pos]}${r.fMin ? ` · força ${r.fMin}+` : ""} · até ${r.ageMax} anos${r.foot ? ` · pé ${r.foot === "Destro" ? "direito" : "esquerdo"}` : ""}${r.tr.length ? ` · ${esc(r.tr.join(" ou "))}` : ""}</b>
+      <small class="mute">${stat[r.status]}${r.note ? " — " + esc(r.note) : ""}</small></span>${r.status === "open" ? `<button class="ghost sm" data-sqx="${r.id}">Cancelar</button>` : ""}</div>`).join("")}</div>` : '<p class="mute" style="margin:0">Nenhum pedido ainda.</p>'}</div>`;
+  $("sqpos").onchange = e => { q.pos = e.target.value; q.tr = []; vDepto(); };
+  $("view").querySelectorAll("[data-sqtr]").forEach(b => b.onclick = () => { const t = b.dataset.sqtr; q.tr = q.tr.includes(t) ? q.tr.filter(x => x !== t) : [...q.tr, t]; vDepto(); });
+  $("sqfoot").onchange = e => q.foot = e.target.value; $("sqage").onchange = e => q.ageMax = +e.target.value || 30; $("sqf").onchange = e => q.fMin = +e.target.value || 0;
+  $("sqsend").onclick = () => { q.foot = $("sqfoot").value; q.ageMax = +$("sqage").value || 30; q.fMin = +$("sqf").value || 0; const r = scoutAdd(st, q); toast(r.msg); if (r.ok) { st.news.unshift(r.msg); save(true); } vDepto(); };
+  $("view").querySelectorAll("[data-sqx]").forEach(b => b.onclick = () => { scoutCancel(st, +b.dataset.sqx); save(true); vDepto(); });
+}
