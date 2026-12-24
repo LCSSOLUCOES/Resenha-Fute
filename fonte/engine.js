@@ -1309,7 +1309,7 @@ function drainMatch(st, m) {
   m.ev.forEach(e => { if (e.t === "sub") { mins[e.p] = Math.max(0, 90 - e.m); mins[e.p2] = Math.min(mins[e.p2] ?? 90, e.m); } if ((e.t === "red" || e.t === "inj") && mins[e.p] != null) mins[e.p] = Math.min(mins[e.p], e.m); });
   for (const [id, mn] of Object.entries(mins)) { const p = st.players[id]; if (!p || p.v) continue;
     const s = m.S[p.club], mark = s ? s.mark : "mod", base = 13 + (p.a > 30 ? 3 : 0) + (p.a > 33 ? 2 : 0) + (mark === "duro" ? 3 : mark === "leve" ? -2 : 0) + (s && s.post === "of" ? 1.5 : 0) - (p.p === "G" ? 7 : 0);
-    p.cond = clamp(Math.round(cond(p) - base * mn / 90), 20, 100); }
+    p.cond = clamp(Math.round(cond(p) - base * mn / 90), 20, 100); if (mn > 0) p.lastPlayed = st.round; }
 }
 // moral de cada jogador dos clubes dos técnicos: joga e vai bem → sobe; encosta no banco → reclama
 function moraleRound(st, r) {
@@ -1455,7 +1455,9 @@ function punishPlayer(st, pid, kind) {
 }
 function recoverRound(st) {
   for (const p of Object.values(st.players)) { if (p.v || p.cond == null || p.cond >= 100) continue;
-    const M = p.club && mgrData(st, p.club), rec = M && M.inv ? 11 + (M.inv.ct || 1) * 1.2 + (M.inv.dm || 1) * 0.8 : 15;
+    // recupera mais quanto mais cansado está; quem não jogou na rodada descansa e ganha um extra; CT e departamento médico ajudam
+    const M = p.club && mgrData(st, p.club), base = M && M.inv ? 8.5 + (M.inv.ct || 1) * 1.0 + (M.inv.dm || 1) * 0.5 : 10;
+    const rest = p.lastPlayed === st.lastRound ? 0 : 10, rec = base + 0.3 * (100 - p.cond) + rest;
     p.cond = Math.min(100, Math.round(p.cond + rec)); if (p.cond >= 100) delete p.cond; }
 }
 function bestLineup(st, clubId, formation) {
