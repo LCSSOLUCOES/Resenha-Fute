@@ -92,7 +92,7 @@ function aiStyle(st, id, oid) {
   if (d <= -4) return h < 2 ? "retranca" : "contra"; if (d <= -1.5) return ["contra", "eq", "contra", "direto"][h];
   if (d >= 3) return ["posse", "pressao", "posse", "eq"][h]; return ["eq", "posse", "direto", "pressao"][h];
 }
-const MARK_FX = { leve: { def: -1.5, card: 0.6, red: 0.5, inj: 0.7 }, mod: { def: 0, card: 1, red: 1, inj: 1 }, duro: { def: 2.2, card: 1.8, red: 2.2, inj: 1.8 } };
+const MARK_FX = { leve: { def: -1.5, card: 0.5, red: 0.4, inj: 0.7 }, mod: { def: 0, card: 1, red: 1, inj: 1 }, duro: { def: 2.2, card: 2.1, red: 2.6, inj: 1.8 } };
 const MAX_SUBS = 5;
 const STARS = new Set(["Giorgian de Arrascaeta","Lucas Paquetá","Pedro","Neymar","Philippe Coutinho","Memphis Depay","Hulk","Vitor Roque","Flaco López","Jhon Arias","Gerson","Kaio Jorge","Matheus Pereira","Thiago Silva","Lucas Moura","Jonathan Calleri","Gustavo Scarpa","Yuri Alberto","Alan Patrick","Éverton Ribeiro","Weverton","Cássio","Hugo Souza","Agustín Rossi","Carlos Miguel","Léo Jardim","Hakim Ziyech","Andreas Pereira","Samuel Lino","Jorge Carrascal","Danilo","Alex Sandro","Gustavo Gómez","Joaquín Piquerez","Fabrício Bruno","Renan Lodi","Jesse Lingard","Rodrigo Garro","Jefferson Savarino","Guilherme Arana","Bruno Henrique","Luciano Acosta","Yeferson Soteldo","Vitão","Léo Ortiz","Léo Pereira","Erick Pulgar","Nicolás de la Cruz","Felipe Anderson","Marlon Freitas","Ramón Sosa","Alexander Barboza","Luis Sinisterra","Gabriel Barbosa","Rony","Germán Cano","Kevin Serna","Rafael Tolói","Marcos Antônio","Arthur Cabral","Alex Telles","Sergio Rochet","Antonio Sanabria","Willian José","Erick Pulga","Luciano Juba","Dudu","Bernard","Fred","Tiago Volpi","Martin Braithwaite","Walter Kannemann","Bruno Fuchs","Khellven","Kanu","Cédric","Wendell","Robert Arboleda","Pablo Maia","Breno Bidon","Gabriel Paulista","Isidro Pitta"]);
 
@@ -1718,15 +1718,15 @@ function stepMinute(st, m, live) {
     if (Math.random() < lam * 2 + 0.03) { m.stats[id].esc++; if (Math.random() < 0.15) m.ev.push({ t: "corner", m: m.min, c: id }); }
     const fk = (s.sfx && s.sfx.foul) || 1;
     if (Math.random() < 0.11 * mk.card * fk) m.stats[id].falta++;
-    if (Math.random() < 0.022 * mk.card * fk) {
+    if (Math.random() < 0.0115 * mk.card * fk) {
       const p = pickWeighted(st, s.on, x => CARD_W[x.p]);
       m.stats[id].falta++;
-      if (s.yel[p.id] && Math.random() < 0.45) { m.stats[id].verm++; m.stats[id].amar++; m.ev.push({ t: "red", m: m.min, c: id, p: p.id, second: true }); s.on = s.on.filter(x => x !== p.id); s.out++; if (s.pos) delete s.pos[p.id]; recalc(st, m); }
+      if (s.yel[p.id] && Math.random() < 0.3) { m.stats[id].verm++; m.stats[id].amar++; m.ev.push({ t: "red", m: m.min, c: id, p: p.id, second: true }); s.on = s.on.filter(x => x !== p.id); s.out++; if (s.pos) delete s.pos[p.id]; recalc(st, m); }
       else if (!s.yel[p.id]) { s.yel[p.id] = 1; m.stats[id].amar++; m.ev.push({ t: "yellow", m: m.min, c: id, p: p.id }); }
     }
-    if (Math.random() < 0.0005 * mk.red && s.on.length > 8) { const p = pickWeighted(st, s.on, x => CARD_W[x.p]); m.stats[id].verm++; m.stats[id].falta++;
+    if (Math.random() < 0.00032 * mk.red && s.on.length > 8) { const p = pickWeighted(st, s.on, x => CARD_W[x.p]); m.stats[id].verm++; m.stats[id].falta++;
       const r = Math.random(), why = r < 0.45 ? "falta dura" : r < 0.65 ? "carrinho por trás" : r < 0.8 ? "impediu chance clara de gol" : r < 0.92 ? "cotovelada" : "agressão";
-      const sev = { "falta dura": 1, "impediu chance clara de gol": 1, "carrinho por trás": rint(1, 2), "cotovelada": 2, "agressão": 3 }[why];
+      const sev = { "falta dura": 1, "impediu chance clara de gol": 1, "carrinho por trás": 1, "cotovelada": rint(1, 2), "agressão": 2 }[why];
       m.ev.push({ t: "red", m: m.min, c: id, p: p.id, why, sev }); s.on = s.on.filter(x => x !== p.id); s.out++; if (s.pos) delete s.pos[p.id]; recalc(st, m); }
     // lesões: nascem de um lance — entrada forte do adversário (mais comum quando ele marca duro) ou problema muscular
     { const oid = id === m.h ? m.a : m.h, os = m.S[oid], grass = id === m.h && st.clubs[id].stad ? 1 - 0.18 * (st.clubs[id].stad.grama || 0) : 1;
@@ -1743,7 +1743,7 @@ function stepMinute(st, m, live) {
           m.ev.push({ t: "inj", m: m.min, c: id, p: p.id, by: by ? by.id : null, sev, kind: contact ? "contato" : "muscular" });
           if (s.me && live) { m.needSub = p.id; } else autoSub(st, m, id, p.id);
         }
-        if (by && Math.random() < 0.35 * MARK_FX[os.mark || "mod"].card) { // a entrada forte pode render cartão
+        if (by && Math.random() < 0.25 * MARK_FX[os.mark || "mod"].card) { // a entrada forte pode render cartão
           if (os.yel[by.id]) { m.stats[oid].verm++; m.stats[oid].amar++; m.ev.push({ t: "red", m: m.min, c: oid, p: by.id, second: true }); os.on = os.on.filter(x => x !== by.id); os.out++; if (os.pos) delete os.pos[by.id]; recalc(st, m); }
           else { os.yel[by.id] = 1; m.stats[oid].amar++; m.ev.push({ t: "yellow", m: m.min, c: oid, p: by.id }); }
         }
