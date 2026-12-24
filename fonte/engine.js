@@ -1441,17 +1441,34 @@ function bestLineup(st, clubId, formation) {
   pls.filter(p => !used.has(p.id) && p.p !== "G").slice(0, 11 - xi.length).forEach(p => { used.add(p.id); xi.push(p.id); });
   return xi;
 }
-// usa a escalação do usuário, trocando quem estiver lesionado/suspenso pelo melhor da mesma posição
+// usa a escalação do usuário; quem está lesionado/suspenso (ou posição vaga) é trocado pelo melhor
+// disponível da mesma função, no mesmo lugar do campo. Goleiro só entra no lugar de goleiro.
+const ROLE_ALT = { G: [], L: ["Z", "M"], Z: ["L", "M"], M: ["F", "L", "Z"], F: ["M"] };
+function fillLineup(st, clubId) {
+  const M = mgrData(st, clubId), club = st.clubs[clubId], P = id => st.players[id];
+  const tac = {}, changes = [], slots = [];
+  const ok = id => P(id) && P(id).club === clubId && available(P(id)) && !P(id).base;
+  let xi = M.lineup.filter(ok);
+  xi.forEach(id => { if (M.tactic && M.tactic[id]) tac[id] = M.tactic[id]; });
+  M.lineup.filter(id => !xi.includes(id) && P(id)).forEach(id => { const q = M.tactic && M.tactic[id]; slots.push({ out: id, q, r: q ? roleAt(q.x, q.y) : P(id).p }); });
+  (M.vac || []).forEach(v => { if (!slots.some(s => s.out === v.p)) slots.push({ out: v.p, q: { x: v.x, y: v.y }, r: roleAt(v.x, v.y) }); });
+  const pool = () => club.pids.map(P).filter(p => ok(p.id) && !xi.includes(p.id)).sort((a, b) => effF(b) - effF(a));
+  for (const s of slots) {
+    if (xi.length >= 11) break;
+    const pl = pool(); let r = pl.find(p => p.p === s.r);
+    for (const alt of ROLE_ALT[s.r] || []) if (!r) r = pl.find(p => p.p === alt);
+    if (!r && s.r !== "G") r = pl.find(p => p.p !== "G");
+    if (!r) continue;
+    xi.push(r.id); if (s.q) tac[r.id] = { x: s.q.x, y: s.q.y }; changes.push({ out: s.out, in: r.id });
+  }
+  const hasG = () => xi.some(id => P(id).p === "G");
+  while (xi.length < 11) { const pl = pool(), r = (!hasG() && pl.find(p => p.p === "G")) || pl.find(p => p.p !== "G"); if (!r) break; xi.push(r.id); changes.push({ out: null, in: r.id }); }
+  return { on: xi.slice(0, 11), tac, changes };
+}
 function getLineup(st, clubId) {
   const M = mgrData(st, clubId);
   if (!M || !M.lineup) return bestLineup(st, clubId, M ? M.formation : "4-4-2");
-  const club = st.clubs[clubId];
-  let xi = M.lineup.filter(id => st.players[id] && st.players[id].club === clubId && available(st.players[id]));
-  const missing = M.lineup.filter(id => !xi.includes(id) && st.players[id]).map(id => st.players[id].p);
-  const pool = () => club.pids.map(id => st.players[id]).filter(p => available(p) && !p.base && !xi.includes(p.id)).sort((a, b) => effF(b) - effF(a));
-  for (const pos of missing) { const r = pool().find(p => p.p === pos) || pool().find(p => p.p !== "G"); if (r) xi.push(r.id); }
-  while (xi.length < 11) { const r = pool()[0]; if (!r) break; xi.push(r.id); }
-  return xi.slice(0, 11);
+  return fillLineup(st, clubId).on;
 }
 function teamStrength(st, xi, formation, posture = "eq", missing = 0) {
   const f = FORMATIONS[formation] || FORMATIONS["4-4-2"];
@@ -1552,7 +1569,7 @@ function createMatch(st, h, a, ko, comp) {
     let bench = user && M.bench ? M.bench.filter(pid => !on.includes(pid) && st.players[pid] && st.players[pid].club === id && available(st.players[pid])) : null;
     if (!bench || !bench.length) bench = autoBench(st, id, on);
     let pos = null;
-    if (user) { pos = {}; const def = defaultPositions(st, on, form); on.forEach(pid => { pos[pid] = (M.tactic && M.tactic[pid]) || def[pid]; }); }
+    if (user) { pos = {}; const fl = M.lineup ? fillLineup(st, id).tac : {}, def = defaultPositions(st, on, form); on.forEach(pid => { pos[pid] = fl[pid] || (M.tactic && M.tactic[pid]) || def[pid]; }); }
     return { id, user, me: id === st.userClub, on, bench, form, pos, post: user ? M.posture : "eq", sty: user ? (M.style || "eq") : null, mark: user ? (M.marking || "mod") : (Math.random() < 0.2 ? "duro" : "mod"), subs: MAX_SUBS, out: 0, yel: {} };
   };
   const blank = () => ({ posse: 0, fin: 0, alvo: 0, esc: 0, falta: 0, amar: 0, verm: 0 });
@@ -1722,12 +1739,34 @@ function finishMatch(st, m) {
   if (m.ko && !m.ko.decisive) { m.winner = null; return; }
   if (m.ko) { const th = m.hg + m.ko.agg[0], ta = m.ag + m.ko.agg[1]; m.winner = th > ta ? m.h : ta > th ? m.a : null; if (!m.winner && m.ko.tb === "better") m.winner = m.ko.better; }
   if (m.ko && !m.winner) {
-    const sh = teamStrength(st, m.S[m.h].on, m.S[m.h].form).all, sa = teamStrength(st, m.S[m.a].on, m.S[m.a].form).all;
-    const gkp = id => m.S[id].on.some(x => st.players[x].p === "G" && (st.players[x].tr || []).includes("Pênalti")) ? 0.06 : 0;
-    let ph = 0, pa = 0; for (let i = 0; i < 5; i++) { ph += Math.random() < 0.74 + (sh - sa) / 400 - gkp(m.a) ? 1 : 0; pa += Math.random() < 0.74 + (sa - sh) / 400 - gkp(m.h) ? 1 : 0; }
-    while (ph === pa) { ph += Math.random() < 0.72 ? 1 : 0; pa += Math.random() < 0.72 ? 1 : 0; }
-    m.pen = [ph, pa]; m.winner = ph > pa ? m.h : m.a;
+    // o técnico humano escolhe a ordem dos batedores antes: a disputa espera a tela de pênaltis
+    if (m.holdPens && !m.psoGo) { m.done = false; m.awaitPens = true; return; }
+    m.awaitPens = false; shootout(st, m);
   }
+}
+// ordem dos batedores: a escolhida pelo técnico ou, no automático, o cobrador oficial e depois os melhores
+function penOrder(st, m, id) {
+  const s = m.S[id], M = mgrData(st, id), P = x => st.players[x];
+  if (s.pso && s.pso.length) { const o = s.pso.filter(x => s.on.includes(x)); s.on.forEach(x => { if (!o.includes(x)) o.push(x); }); return o; }
+  const main = s.penSet || (M && M.penTaker);
+  const sc = x => { const p = P(x); return (x === main ? 1000 : 0) + p.f + ((p.tr || []).includes("Pênalti") ? 15 : 0) + ({ F: 4, M: 2, L: 0, Z: 0, G: -60 })[p.p] + cond(p) / 20; };
+  return [...s.on].sort((a, b) => sc(b) - sc(a));
+}
+function kickOdds(st, tk, gk) {
+  const tr = (tk.tr || []).includes("Pênalti") ? 0.07 : 0, gt = gk && (gk.tr || []).includes("Pênalti") ? 0.06 : 0;
+  return clamp(0.75 + (tk.f - 70) / 260 + tr - gt - (gk ? (gk.f - 70) / 700 : 0) - (100 - cond(tk)) / 600, 0.55, 0.92);
+}
+function shootout(st, m) {
+  const ids = [m.h, m.a], ord = ids.map(id => penOrder(st, m, id)), gk = ids.map(id => st.players[m.S[id].on.find(x => st.players[x].p === "G")]);
+  const sc = [0, 0], n = [0, 0], list = [];
+  const kick = t => { const o = ord[t], tk = st.players[o[n[t] % o.length]]; n[t]++; const ok = Math.random() < kickOdds(st, tk, gk[1 - t]); if (ok) sc[t]++; list.push({ c: ids[t], p: tk.id, ok, s: [sc[0], sc[1]] }); };
+  for (let r = 0; r < 5; r++) for (let t = 0; t < 2; t++) {
+    kick(t);
+    const left = [5 - n[0], 5 - n[1]];
+    if (sc[0] > sc[1] + left[1] || sc[1] > sc[0] + left[0]) { r = 5; break; }
+  }
+  while (sc[0] === sc[1]) { kick(0); kick(1); }
+  m.pso = list; m.pen = [sc[0], sc[1]]; m.winner = sc[0] > sc[1] ? m.h : m.a;
 }
 function matchReport(m) {
   const H = m.S[m.h], A = m.S[m.a], r = x => Math.round(x * 10) / 10;
@@ -2438,4 +2477,4 @@ function migrateV2(st) {
   st.expected = expectedPos(st, st.userClub);
 }
 
-if (typeof module !== "undefined") module.exports = { fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };
+if (typeof module !== "undefined") module.exports = { shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };

@@ -253,7 +253,7 @@ function vInicio() {
   $("gotime") && ($("gotime").onclick = e => { e.preventDefault(); tab = "time"; render(); window.scrollTo(0, 0); });
   if (ntb) ntBreakBind();
   careerBind();
-  $("playbtn") && ($("playbtn").onclick = () => liveMatch(fx));
+  $("playbtn") && ($("playbtn").onclick = () => lineupCheck(() => liveMatch(fx)));
   $("lineupbtn") && ($("lineupbtn").onclick = () => { tab = "elenco"; render(); });
   $("simbtn") && ($("simbtn").onclick = () => { playFixture(st, fx); afterUserGame(); });
   $("advbtn") && ($("advbtn").onclick = () => { finishRound(st); afterRound(); });
@@ -377,9 +377,29 @@ function sfxBtn() {
 }
 // presidente assiste: quem mexe no time durante o jogo é o técnico contratado
 function coachCtl() { return !(isPresidente(st) && !NT_USER[st.userClub]); }
+// antes do jogo: desfalques (lesão/suspensão) ou vagas na escalação viram aviso com a troca sugerida
+function absWhy(p) { return p.inj ? `lesionado, ${p.inj} rod.` : p.sus ? "suspenso" : p.ntAway ? "na seleção" : "fora"; }
+function lineupCheck(go) {
+  const me = st.userClub; if (!st.lineup || !coachCtl()) return go();
+  const { changes } = fillLineup(st, me); if (!changes.length) return go();
+  const P = id => st.players[id];
+  modal(`<h3>⚠️ Desfalques na escalação</h3><p class="mute" style="margin-top:0">Estes jogadores não podem jogar. Sugestão de troca, na mesma posição do campo:</p>
+    <div class="abslist">${changes.map(c => { const o = c.out != null && P(c.out), i = P(c.in); return `<div class="absrow"><span class="ao">${o ? `${posTag(o.p)} <b>${esc(o.n)}</b><small>${absWhy(o)}</small>` : "<b>Posição vaga</b>"}</span><span class="aa">→</span><span class="ai">${posTag(i.p)} <b>${esc(i.n)}</b><small>força ${i.f} · ${cond(i)}%</small></span></div>`; }).join("")}</div>
+    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="gold" id="absok">✅ Fazer as trocas e jogar</button><button class="ghost" id="absgo">📋 Escolher na escalação</button></div>`);
+  $("absok").onclick = () => { applyFill(); closeModal(); go(); };
+  $("absgo").onclick = () => { closeModal(); tab = "elenco"; render(); window.scrollTo(0, 0); };
+}
+// leva as trocas sugeridas para a escalação padrão (quem estava fora vai para o banco)
+function applyFill(onlyMark) {
+  const me = st.userClub, { on, tac, changes } = fillLineup(st, me);
+  if (onlyMark) return;
+  const outs = changes.map(c => c.out).filter(x => x != null);
+  st.lineup = on; st.tactic = st.tactic || {}; Object.assign(st.tactic, tac); outs.forEach(id => delete st.tactic[id]);
+  st.vac = []; st.bench = (st.bench || []).filter(id => !on.includes(id)); save(true);
+}
 function liveMatch(fx) {
   const h = fx.h, a = fx.a; $("mpause").style.display = coachCtl() ? "" : "none";
-  const m = createMatch(st, h, a, koOpts(fx), compOf(fx.key));
+  const m = createMatch(st, h, a, koOpts(fx), compOf(fx.key)); m.holdPens = fx.kind === "K" && coachCtl();
   live = { m, fx, shown: 0, speed: SPEEDS[CFG.speed] || SPEEDS.normal, timer: null, paused: false, htDone: false, fouls: 0 };
   SFX.startAmb(); SFX.fx("kickoff"); sfxBtn(); speedBtns(); ["mslow2"].forEach(id => $(id) && ($(id).style.display = ""));
   $("mlabel").textContent = fxLabel(st, fx) + (fx.kind === "K" && fx.leg === 1 ? ` · ida ${fx.agg[1]}×${fx.agg[0]}` : "");
@@ -436,10 +456,59 @@ function tick() {
   if (live.red && !m.done && !CFG.pauseRed) live.red = null;
   if (live.red && !m.done && !coachCtl()) live.red = null;
   if (live.red && !m.done) { const r = live.red; live.red = null; openTactics(r.mine ? `Cartão vermelho para ${r.p}! Seu time está com um a menos: reorganize, troque ou mude a postura.` : `Cartão vermelho para ${r.p} (${r.c})! O adversário está com um a menos: aproveite para ajustar o time.`); return; }
+  if (m.awaitPens) return pensScreen();
   if (m.done) return finishLive();
   if (m.min === 45 && !live.htDone && !CFG.pauseHT) { live.htDone = true; live.htGo = true; SFX.fx("ht"); addFeed(45, "Fim do primeiro tempo. Começa o segundo tempo!"); setTimeout(() => SFX.fx("second"), 1800); }
   if (m.min === 45 && !live.htDone) { live.htDone = true; SFX.fx("ht"); addFeed(45, "Fim do primeiro tempo."); $("mclock").textContent = "Intervalo"; if (coachCtl()) { openTactics("Faça substituições, mude a posição dos jogadores, a postura ou a marcação."); return; } }
   live.timer = setTimeout(tick, live.speed);
+}
+// disputa de pênaltis: o técnico arrasta para ordenar os batedores e toca em "Começar pênaltis"
+function pensScreen() {
+  const m = live.m, me = st.userClub, s = m.S[me], P = id => st.players[id];
+  clearTimeout(live.timer); live.paused = true; ["mslow", "mslow2", "mfast", "mpause", "mskip"].forEach(id => $(id) && ($(id).style.display = "none"));
+  $("mclock").textContent = "Pênaltis"; addFeed(m.min, "Empate! A decisão vai para os pênaltis.", "goal");
+  let ord = penOrder(st, m, me);
+  const rowH = p => `${posTag(p.p)}<b>${esc(p.n)}</b><small>força ${p.f}${(p.tr || []).includes("Pênalti") ? " · ⭐ pênalti" : ""}</small>`;
+  const draw = () => {
+    modal(`<h3>⚽ Disputa de pênaltis</h3><p class="mute" style="margin-top:0">Arraste para cima quem bate primeiro. Os 5 primeiros cobram; se empatar, segue a ordem.</p>
+      <ol class="psolist" id="psolist">${ord.map((id, i) => `<li data-id="${id}" class="${i < 5 ? "top5" : ""}"><span class="pn">${i + 1}º</span><span class="pinfo">${rowH(P(id))}</span><span class="pmv"><button class="ghost sm" data-up="${i}" ${i ? "" : "disabled"}>▲</button><button class="ghost sm" data-dn="${i}" ${i < ord.length - 1 ? "" : "disabled"}>▼</button></span><span class="grip" title="Arrastar">⠿</span></li>`).join("")}</ol>
+      <div class="row" style="margin-top:12px;justify-content:center"><button class="gold" id="psogo">⚽ Começar pênaltis</button></div>`);
+    $("modalbody").querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; [ord[i - 1], ord[i]] = [ord[i], ord[i - 1]]; draw(); });
+    $("modalbody").querySelectorAll("[data-dn]").forEach(b => b.onclick = () => { const i = +b.dataset.dn; [ord[i + 1], ord[i]] = [ord[i], ord[i + 1]]; draw(); });
+    psoDrag($("psolist"), o => { ord = o; draw(); });
+    $("psogo").onclick = () => { closeModal(); s.pso = ord.slice(); m.awaitPens = false; m.psoGo = true; finishMatch(st, m); playShootout(); };
+  };
+  draw();
+}
+// arrastar com dedo ou mouse (segurando a alça ⠿ ou a linha)
+function psoDrag(list, done) {
+  let drag = null;
+  list.querySelectorAll("li").forEach(li => {
+    li.onpointerdown = e => { if (e.target.closest("button")) return; e.preventDefault(); drag = { li, y0: e.clientY }; li.classList.add("dragging"); li.setPointerCapture(e.pointerId); };
+    li.onpointermove = e => { if (!drag || drag.li !== li) return; li.style.transform = `translateY(${e.clientY - drag.y0}px)`; };
+    li.onpointerup = li.onpointercancel = e => {
+      if (!drag || drag.li !== li) return; const dy = e.clientY - drag.y0; drag = null; li.classList.remove("dragging"); li.style.transform = "";
+      const items = [...list.children], from = items.indexOf(li), hgt = li.getBoundingClientRect().height || 44;
+      const to = Math.max(0, Math.min(items.length - 1, from + Math.round(dy / hgt)));
+      if (to === from) return; const ids = items.map(x => +x.dataset.id); const [x] = ids.splice(from, 1); ids.splice(to, 0, x); done(ids);
+    };
+  });
+}
+function psoHTML(m) {
+  if (!m.pso || !m.pso.length) return "";
+  const side = c => m.pso.filter(k => k.c === c).map(k => `<li class="${k.ok ? "ok" : "no"}">${k.ok ? "⚽" : "❌"} ${esc(st.players[k.p]?.n || "?")}</li>`).join("");
+  return `<div class="psobox"><div class="h">Pênaltis ${m.pen[0]} × ${m.pen[1]}</div><div class="psocols"><ol>${side(m.h)}</ol><ol>${side(m.a)}</ol></div></div>`;
+}
+function playShootout() {
+  const m = live.m, list = m.pso || []; let i = 0;
+  const step = () => {
+    if (i >= list.length) { live.paused = false; return finishLive(); }
+    const k = list[i++], p = st.players[k.p], c = club(k.c);
+    addFeed(m.min, `${k.ok ? "⚽" : "❌"} ${esc(p.n)} (${esc(c.name)}) ${k.ok ? "converte!" : "perde a cobrança!"}  ${k.s[0]} × ${k.s[1]}`, k.ok ? "goal" : "red", k.c);
+    $("mclock").textContent = `Pênaltis ${k.s[0]}-${k.s[1]}`; if (!live.skip) SFX.fx(k.ok ? "goal" : "foul");
+    live.timer = setTimeout(step, live.skip ? 0 : 1300);
+  };
+  step();
 }
 function finishLive() {
   const m = live.m, fx = live.fx;
@@ -447,7 +516,7 @@ function finishLive() {
   if (fx.kind === "K" && fx.decisive) txt = m.pen ? `Fim de jogo! Empate${fx.legs === 2 ? " no agregado" : ""}. Nos pênaltis: ${m.pen[0]} × ${m.pen[1]} — ${club(m.winner).name} avança.` : `Fim de jogo! ${club(m.winner).name} ${fx.key === "SUP" || (fx.phase === "Final") ? "é campeão!" : "avança."}${fx.legs === 2 ? ` (agregado ${m.hg + fx.agg[0]} × ${m.ag + fx.agg[1]})` : ""}`;
   addFeed(90, txt, m.pen || (fx.kind === "K" && fx.decisive) ? "goal" : "");
   if (!live.skip) SFX.fx("end"); SFX.stopAmb();
-  ["mslow", "mslow2", "mfast", "mpause", "mskip"].forEach(id => $(id) && ($(id).style.display = "none")); $("mtac").innerHTML = statsHTML(m) + duelHTML(m); $("mtac").style.display = "block"; $("mdone").style.display = "";
+  ["mslow", "mslow2", "mfast", "mpause", "mskip"].forEach(id => $(id) && ($(id).style.display = "none")); $("mtac").innerHTML = psoHTML(m) + statsHTML(m) + duelHTML(m); $("mtac").style.display = "block"; $("mdone").style.display = "";
   $("mclock").textContent = m.pen ? `Pênaltis ${m.pen[0]}-${m.pen[1]}` : "Encerrado";
 }
 const EV_ICON = { goal: FEI.goal, red: FEI.red, red2: FEI.red2, yellow: FEI.yellow, inj: FEI.inj, sub: FEI.sub, post: FEI.post };
@@ -561,8 +630,8 @@ $("mskip").onclick = () => {
   if (live.replay) return rskip();
   const m = live.m; clearTimeout(live.timer); $("mtac").style.display = "none"; $("match").classList.remove("mfull"); live.paused = false;
   live.skip = true;
-  while (!m.done) { stepMinute(st, m, true); if (m.needSub) { autoSub(st, m, st.userClub, m.needSub); m.needSub = null; } }
-  flushEvents(); finishLive();
+  while (!m.done && !m.awaitPens) { stepMinute(st, m, true); if (m.needSub) { autoSub(st, m, st.userClub, m.needSub); m.needSub = null; } }
+  flushEvents(); if (m.awaitPens) return pensScreen(); finishLive();
 };
 $("mdone").onclick = () => {
   if (live && live.replay) { SFX.stopAmb(); $("match").style.display = "none"; const r = live.resolve; live = null; return r && r(); }
@@ -1022,7 +1091,7 @@ function vElenco() {
       ${outs.length ? `<tr class="grp"><td colspan="13"><span>Indisponíveis <span class="mute">(${outs.length}) · lesão ou suspensão</span></span></td></tr>${outs.map(row).join("")}` : ""}
       </tbody></table></div>${legendAS(risk)}
       <p class="mute">Posições: G goleiro, L lateral, Z zagueiro, M meio-campo, A atacante. Laterais e zagueiros foram classificados por nós (alguns por estimativa), e as características são estimadas pelo jogo; dá para corrigir na aba Clubes.</p></div>
-    <div class="card pitchcard"><div class="tchips"><b>${formationName(roles)}</b><span>${esc(STYLES[st.style || "eq"])}</span><span>${{ def: "🛡️ ", eq: "⚖️ ", of: "⚔️ " }[st.posture] || ""}${esc(POSTURES[st.posture])}</span><button class="ghost sm onlym" id="gotable">📋 Lista ↓</button></div><div class="h hidem">${formationName(roles)} · ${esc(STYLES[st.style || "eq"])} · ${esc(POSTURES[st.posture])} · marcação ${esc(MARKINGS[st.marking || "mod"].toLowerCase())}</div>${pitch}
+    <div class="card pitchcard">${st.vac && st.vac.length ? `<div class="vacwarn"><span>⚠️ Fora do jogo: ${st.vac.map(v => { const p = st.players[v.p]; return p ? `<b>${esc(gameName(p.n))}</b> (${absWhy(p)})` : "vaga"; }).join(", ")}. Toque no lugar vazio e escolha quem entra, ou:</span><button class="gold sm" id="fillvac">Completar com os melhores</button></div>` : ""}<div class="tchips"><b>${formationName(roles)}</b><span>${esc(STYLES[st.style || "eq"])}</span><span>${{ def: "🛡️ ", eq: "⚖️ ", of: "⚔️ " }[st.posture] || ""}${esc(POSTURES[st.posture])}</span><button class="ghost sm onlym" id="gotable">📋 Lista ↓</button></div><div class="h hidem">${formationName(roles)} · ${esc(STYLES[st.style || "eq"])} · ${esc(POSTURES[st.posture])} · marcação ${esc(MARKINGS[st.marking || "mod"].toLowerCase())}</div>${pitch}
       <div class="subh" style="margin-top:12px">Banco (${bench.length}/${BENCH_SIZE})</div>
       <div class="benchstrip">${benchS.map(id => { const p = P(id); return `<button class="bs ${id === sel ? "sel" : ""} ${available(p) ? "" : "unav"}" data-pid="${id}" title="${esc(p.n)}">${shirtSVG(c, p, 34)}${posTag(p.p)}<span><b>${esc(p.n)}</b><small><em class="bf">${p.f}</em>${p.v ? "" : ` · ${p.a}a · ${footShort(p)}`}<i class="cbar"><i class="${condCls(p)}" style="width:${cond(p)}%"></i></i></small>${!p.v && (p.tr || []).length ? `<small class="btr">${esc(p.tr.join(", "))}</small>` : ""}</span></button>`; }).join("") || '<p class="mute">Banco vazio.</p>'}</div>
       <details class="howto"><summary>Como mexer na escalação</summary><p class="mute">Arraste um jogador para posicioná-lo no campo, ou solte em cima de outro para os dois trocarem de posição. A altura define a função (defesa, meio, ataque; nas pontas da defesa, lateral). * = fora da posição de origem. Clique num jogador e depois em outro (campo, banco ou lista) para trocar quem joga. Marcação mais forte defende melhor, mas gera mais cartões.</p></details></div></div>`;
@@ -1046,6 +1115,7 @@ function vElenco() {
   $("mark").onchange = e => { st.marking = e.target.value; save(true); vElenco(); };
   $("post").onchange = e => { st.posture = e.target.value; save(true); vElenco(); };
   $("sty").onchange = e => { st.style = e.target.value; save(true); vElenco(); };
+  $("fillvac") && ($("fillvac").onclick = () => { applyFill(); vElenco(); });
   $("gotable") && ($("gotable").onclick = () => { const t = $("view").querySelector("table.elenco"); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); });
   $("view").querySelectorAll("[data-rolesel]").forEach(s => s.onchange = () => { st[s.dataset.rolesel] = s.value ? +s.value : null; save(true); toast(s.value ? `${st.players[+s.value].n}: ${({ captain: "capitão", penTaker: "cobrador de pênaltis", fkTaker: "cobrador de faltas" })[s.dataset.rolesel]}.` : "Escolha automática."); vElenco(); });
   $("auto").onclick = () => { st.vac = []; st.lineup = bestLineup(st, c.id, st.formation); st.bench = autoBench(st, c.id, st.lineup); st.tactic = defaultPositions(st, st.lineup, st.formation); ui.sel = null; save(true); vElenco(); };
