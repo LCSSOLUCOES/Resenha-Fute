@@ -621,7 +621,7 @@ function openTactics(msg) {
       <label>Marcação <select id="tmark">${Object.entries(MARKINGS).map(([k, v]) => `<option value="${k}" ${k === s.mark ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <span class="subsleft">Substituições: <b>${s.subs}</b></span></div>
     <div class="tcol tmid"><div class="subh">Em campo · ${formationName(roles)}</div>${tacticPitch(s.on, s.pos, c, out, "dark")}
-      <p class="hint">${out ? `Sai <b>${esc(P(out).n)}</b>: clique em quem entra, no banco.` : esc(msg) + " Clique em quem sai; arraste para mudar posições."}</p></div>
+      <p class="hint">${out ? `${playerInfoLine(P(out))}Sai <b>${esc(P(out).n)}</b>: toque em quem entra, no banco.` : esc(msg) + " Clique em quem sai; arraste para mudar posições."}</p></div>
     <div class="tcol tbench">${(() => { const outs = m.ev.filter(e => e.c === st.userClub && e.t === "red").map(e => P(e.p)).filter(Boolean); return outs.length ? `<div class="subh">Expulso${outs.length > 1 ? "s" : ""}</div><div class="sentoff">${outs.map(p => `<span>${shirtSVG(c, p, 34)}<b>${esc(p.n)}</b></span>`).join("")}</div>` : ""; })()}<div class="subh">Banco de reservas (${s.bench.length})</div><div class="benchlist">${s.bench.map(id => { const p = P(id);
         return `<button class="bp" data-in="${id}" ${!out || s.subs <= 0 ? "disabled" : ""}>${shirtSVG(c, p, 36)}${posTag(p.p)}<span><b>${esc(p.n)}</b><small>força ${p.f} · <span class="${condCls(p)}">${cond(p)}%</span> · ${p.a} anos · pé ${footShort(p)}${p.tr && p.tr.length ? " · " + esc(p.tr.join(", ")) : ""}</small></span></button>`; }).join("") || '<p class="hint">Banco vazio.</p>'}</div>
       <div class="row tbtns"><button class="gold" id="tgo">${ht ? "Começar o 2º tempo" : "Voltar ao jogo"}</button>${out ? '<button class="ghost" id="tcancel" style="color:#fff">Cancelar</button>' : ""}</div></div>
@@ -1095,7 +1095,7 @@ function vElenco() {
   const head = (title, n, max) => `<tr class="grp" data-grp="${{ Titulares: "xi", Reservas: "bench" }[title] || "rest"}"><td colspan="13"><span>${title} <span class="mute">(${n}${max ? "/" + max : ""})</span></span></td></tr>`;
   const where = id => xi.includes(id) ? "xi" : bench.includes(id) ? "bench" : "rest";
   const sp = sel && P(sel), sw = sel && where(sel);
-  const selBar = sp ? `<div class="selbar">${posTag(sp.p)} <b>${esc(sp.n)}</b> selecionado — clique em outro jogador (na lista ou no campinho) para trocar os dois de lugar, ou:
+  const selBar = sp ? `<div class="selbar">${playerInfoLine(sp)}<div class="sbhint">Toque em outro jogador (no campo, no banco ou na lista) para trocar os dois, ou:</div>
     <div class="row" style="margin-top:8px">${sw !== "xi" ? `<button class="sm" data-moveto="xi" ${xi.length >= 11 ? 'disabled title="Já há 11 titulares: clique num titular para trocar"' : ""}>Pôr como titular</button>` : ""}
     ${sw !== "bench" ? `<button class="sm" data-moveto="bench" ${bench.length >= BENCH_SIZE ? 'disabled title="Reserva cheia: clique num reserva para trocar"' : ""}>Pôr na reserva</button>` : ""}
     ${sw !== "rest" ? `<button class="sm ghost" data-moveto="rest">Tirar da lista</button>` : ""}<button class="sm ghost" data-moveto="cancel">Cancelar</button>
@@ -2237,6 +2237,13 @@ function condCls(p) { const c = cond(p); return c >= 85 ? "cgood" : c >= 65 ? "c
 function condTd(p) { if (p.v) return `<td class="mute">—</td>`; const c = cond(p); return `<td title="Condição física ${c}%: ${c >= 85 ? "inteiro" : c >= 65 ? "um pouco cansado" : "cansado: rende menos e se machuca mais"}"><span class="cbar ${condCls(p)}"><b style="width:${c}%"></b></span>${c}%</td>`; }
 function ageTd(p) { return p.v ? `<td class="n">—</td>` : p.a >= OLD_AGE ? `<td class="n"><span class="oldage" title="Veterano (${OLD_AGE} anos ou mais)">${p.a}</span></td>` : `<td class="n">${p.a}</td>`; }
 // pé preferido curto (D, E, A) e ordenação do elenco pelo cabeçalho
+// ficha rápida do jogador: posição, força, condição, idade, pé e qualidades
+function playerInfoLine(p) {
+  const f = footOf(p), pe = f === "Destro" ? "Direito" : f === "Canhoto" ? "Esquerdo" : "Os dois";
+  return `<div class="pinfo2"><div class="pi-top">${posTag(p.p)} <b>${esc(p.n)}</b><span class="pi-f">${p.f}</span></div>
+    <div class="pi-row"><span>💪 ${cond(p)}%</span><span>🎂 ${p.a} anos</span>${p.v ? "" : `<span>🦶 ${pe}</span>`}${p.inj ? `<span class="pi-bad">✚ lesionado ${p.inj} rod.</span>` : ""}${p.sus ? '<span class="pi-bad">🟥 suspenso</span>' : ""}</div>
+    ${(p.tr || []).length ? `<div class="pi-tr">${p.tr.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : '<div class="pi-tr"><span class="mute">sem qualidade especial</span></div>'}</div>`;
+}
 function footShort(p) { const f = footOf(p); return `<span title="Chuta com o pé ${f === "Destro" ? "direito" : f === "Canhoto" ? "esquerdo" : "direito e o esquerdo"}">${f === "Destro" ? "Dir." : f === "Canhoto" ? "Esq." : "Ambos"}</span>`; }
 function eSorted(ids) {
   const k = ui.eSort; if (!k) return ids; const P = id => st.players[id], ord = { G: 0, L: 1, Z: 2, M: 3, F: 4 };
