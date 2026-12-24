@@ -227,6 +227,18 @@ function render() {
 function divSelect(id, val, extra = "") {
   return `<select id="${id}">${REG_AZ.map(([r, ccs]) => `<optgroup label="${r}">${ccs.flatMap(cc => leaguesOf(cc).filter(k => st.divisions[k] && st.divisions[k].length).map(d => `<option value="${d}" ${d === val ? "selected" : ""}>${cc === "BRA" ? "" : COUNTRY[cc] + " · "}${DIV_NAME[d]}</option>`)).join("")}</optgroup>`).join("")}${extra}</select>`;
 }
+// posição do clube na sua divisão (ou grupo) e o nome da divisão, embaixo do nome no confronto
+function clubPosTag(id) {
+  const c = club(id); if (!c || !c.div || !st.divisions[c.div]) return "";
+  const t = table(st, c.div, grpOf(st, id)), i = t.findIndex(x => x.id === id), g = grpOf(st, id), gi = g ? (st.groups[c.div] || []).indexOf(g) : -1;
+  let extra = ""; const fx = ui._fx;
+  if (fx && fx.kind === "L" && fx.key !== c.div && st.results[fx.key]) {
+    const gs = (st.groups[fx.key] || []), gg = gs.length > 1 ? gs.find(x => x.includes(id)) : null, tt = table(st, fx.key, gg), j = tt.findIndex(x => x.id === id);
+    if (j >= 0) extra = `<small class="ptag"><b>${j + 1}º</b> · ${esc(compShort(fx))}</small>`;
+  }
+  return `<small class="ptag">${i >= 0 ? `<b>${i + 1}º</b> · ` : ""}${esc(divFull(c.div))}${gi >= 0 && (st.groups[c.div] || []).length > 1 ? ` · grupo ${String.fromCharCode(65 + gi)}` : ""}</small>${extra}`;
+}
+function compShort(fx) { return String(fxLabel(st, fx)).split(" · ")[0]; }
 function confLabel(v) { return v >= 70 ? "Ótima" : v >= 40 ? "Estável" : v >= 20 ? "Sob pressão" : "Ultimato"; }
 
 // ---------- Início ----------
@@ -234,7 +246,7 @@ function vInicio() {
   const c = club(st.userClub), over = seasonOver(st), pend = over ? [] : pendingUserFixtures(st), fx = pend[0];
   const pos = userPos(st), t = table(st, c.div, grpOf(st, c.id)), me = t.find(x => x.id === c.id) || { P: 0, V: 0, E: 0, D: 0, SG: 0 };
   const tieCard = (h, a, label) => `<div class="mute">${label}</div>
-      <div class="fx"><div class="tm clk" data-club="${h}">${badge(club(h), 60)}${esc(club(h).name)}</div><div class="vs">×</div><div class="tm clk" data-club="${a}">${badge(club(a), 60)}${esc(club(a).name)}</div></div>`;
+      <div class="fx"><div class="tm clk" data-club="${h}">${badge(club(h), 60)}${esc(club(h).name)}${clubPosTag(h)}</div><div class="vs">×</div><div class="tm clk" data-club="${a}">${badge(club(a), 60)}${esc(club(a).name)}${clubPosTag(a)}</div></div>`;
   let next;
   const ntb = !over && !(typeof ON !== "undefined" && ON && ON.code) && ntBreakDue(st);
   if (ntb) next = ntBreakCard();
@@ -243,7 +255,7 @@ function vInicio() {
     let extra = "";
     if (fx.kind === "K") extra = fx.legs === 2 ? (fx.leg === 1 ? ` · ida: ${fx.agg[1]}×${fx.agg[0]} para o mandante da ida` : " · jogo de ida") : " · jogo único";
     if (fx.kind === "K" && fx.decisive) extra += fx.tb === "better" ? " · empate no agregado classifica o mais bem colocado" : " · pênaltis se empatar";
-    next = tieCard(fx.h, fx.a, `Rodada ${st.round + 1} · ${esc(fxLabel(st, fx))}${esc(extra)}`) + venueInfo(fx) + `<div class="row" style="justify-content:center"><button class="gold" id="playbtn">Jogar partida</button><button class="ghost" id="simbtn">Simular rápido</button><button class="ghost" id="lineupbtn">📋 Escalação, capitão e cobradores</button></div>${pend.length > 1 ? `<p class="mute" style="text-align:center">Depois: ${esc(fxLabel(st, pend[1]))}</p>` : ""}`;
+    ui._fx = fx; next = tieCard(fx.h, fx.a, `Rodada ${st.round + 1} · ${esc(fxLabel(st, fx))}${esc(extra)}`) + venueInfo(fx) + `<div class="row" style="justify-content:center"><button class="gold" id="playbtn">Jogar partida</button><button class="ghost" id="simbtn">Simular rápido</button><button class="ghost" id="lineupbtn">📋 Escalação, capitão e cobradores</button></div>${pend.length > 1 ? `<p class="mute" style="text-align:center">Depois: ${esc(fxLabel(st, pend[1]))}</p>` : ""}`;
   }
   else next = `<div class="h">Sem jogo seu nesta rodada</div><p class="mute">As outras competições seguem. Rodada ${st.round + 1}.</p><button class="gold" id="advbtn">Avançar rodada</button>`;
   const unavailable = c.pids.map(id => st.players[id]).filter(p => p.inj || p.sus);
@@ -993,7 +1005,7 @@ function gameNames(ids) {
 function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
   const P = id => st.players[id], GN = gameNames(ids);
   return `<div class="tpitch ${extraCls}"><div class="zone za">Ataque</div><div class="zone zm">Meio</div><div class="zone zd">Defesa</div><i class="box b1"></i><i class="box b2"></i>
-    ${(vac || []).map((v, i) => { const r = roleAt(v.x, v.y), p = P(v.p); return `<div class="tok vacslot" data-vac="${i}" style="left:${v.x}%;top:${v.y}%" title="Posição vaga${p ? `: ${esc(p.n)} está fora` : ""}. Selecione um jogador e clique aqui."><span class="vacshirt">${POS_NAME[r]}</span><span>Vago</span><small>${p ? esc(p.n.split(" ").slice(-1)[0]) + " fora" : ROLE_NAME[r]}</small></div>`; }).join("")}
+    ${(vac || []).map((v, i) => { const r = roleAt(v.x, v.y), p = P(v.p); return `<div class="tok vacslot" data-vac="${i}" style="left:${v.x}%;top:${v.y}%" title="Posição vaga${p ? `: ${esc(p.n)} está fora` : ""}. Toque para escolher quem entra."><span class="vacshirt">${POS_NAME[r]}</span><span>Vago</span><small>${p ? esc(p.n.split(" ").slice(-1)[0]) + " fora" : ROLE_NAME[r]}</small></div>`; }).join("")}
     ${ids.map(id => { const p = P(id), q = pos[id] || { x: 50, y: 50 }, r = roleAt(q.x, q.y), off = r !== p.p;
       return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span class="tn">${esc(GN[id])}</span><small><b class="tp tp${r}">${POS_NAME[r]}${off ? "*" : ""}</b>${p.f}</small><i class="cbar" title="Condição ${cond(p)}%"><i class="${condCls(p)}" style="width:${cond(p)}%"></i></i></div>`; }).join("")}</div>`;
 }
@@ -1002,7 +1014,7 @@ function bindPitch(root, onMove, onClick, onSwap) {
   const pitch = root.querySelector(".tpitch"); if (!pitch) return;
   let d = null;
   pitch.addEventListener("pointerdown", e => {
-    const t = e.target.closest(".tok"); if (!t) return; e.preventDefault();
+    const t = e.target.closest(".tok"); if (!t || t.classList.contains("vacslot")) return; e.preventDefault();
     d = { t, id: +t.dataset.tok, sx: e.clientX, sy: e.clientY, moved: false }; t.setPointerCapture(e.pointerId);
   });
   pitch.addEventListener("pointermove", e => {
@@ -1068,11 +1080,11 @@ function vElenco() {
   const status = p => (p.inj ? `<span class="pill bad">${MK.inj()} ${p.injName ? esc(p.injName[0].toUpperCase() + p.injName.slice(1)) : "Lesão"}: ${p.inj} rodada${p.inj > 1 ? "s" : ""}</span>` : p.sus ? `<span class="pill bad">${MK.sus(p.sus, p.susWhy)} Suspenso: ${p.sus} jogo${p.sus > 1 ? "s" : ""} (${{ red: "vermelho", "2y": "2 amarelos no jogo", "3y": "3 amarelos" }[p.susWhy] || "cartões"})</span>` : p.yc === 2 ? `<span class="pill warn">${MK.pend()} Pendurado</span>` : "") + " " + otherSus(p) + (p.afast ? ` <span class="pill bad">Afastado</span>` : "") + (p.ntAway ? ` <span class="pill warn">🌎 Na seleção (${esc(NT_NAME[p.nat] || "")})</span>` : "") + (p.unhappy ? ` <span class="pill warn" title="Moral ${mor(p)}: quer jogar mais">😠 Insatisfeito</span>` : mor(p) >= 90 ? ` <span class="pill" title="Moral ${mor(p)}">😄</span>` : "");
   const risk = budgetRisk(st, st.userClub);
   const row = id => { const p = P(id); return `<tr class="pl ${id === sel ? "sel" : ""} ${available(p) ? "" : "unav"}" data-pid="${id}">
-    <td class="n num hm">${p.num || ""}</td><td>${posTag(p.p)}</td><td class="${p.v ? "vac" : ""} nmcell"><b>${esc(p.n)}</b>${p.reb ? ' <span title="Nova geração: voltou à base depois de se aposentar" style="cursor:help">🌱</span>' : ""}${st.captain === id ? ' <span class="pill cap" title="Capitão">C</span>' : ""}${st.penTaker === id ? ' <span class="pill cap" title="Cobrador de pênalti">P</span>' : ""}${st.fkTaker === id ? ' <span class="pill cap" title="Cobrador de falta">F</span>' : ""} ${status(p)}${(p.tr || []).length && !p.v ? `<small class="trm mute">${esc(p.tr.join(", "))}</small>` : ""}</td>${ageTd(p)}
+    <td class="n num hm">${p.num || ""}</td><td>${posTag(p.p)}</td><td class="${p.v ? "vac" : ""} nmcell"><b>${esc(p.n)}</b>${p.sale ? ' <span class="pill" style="background:#ffe9a8;color:#6b4200" title="A diretoria procura comprador">🏷️ à venda</span>' : ""}${p.reb ? ' <span title="Nova geração: voltou à base depois de se aposentar" style="cursor:help">🌱</span>' : ""}${st.captain === id ? ' <span class="pill cap" title="Capitão">C</span>' : ""}${st.penTaker === id ? ' <span class="pill cap" title="Cobrador de pênalti">P</span>' : ""}${st.fkTaker === id ? ' <span class="pill cap" title="Cobrador de falta">F</span>' : ""} ${status(p)}${(p.tr || []).length && !p.v ? `<small class="trm mute">${esc(p.tr.join(", "))}</small>` : ""}</td>${ageTd(p)}
     <td><span class="fbar"><b style="width:${(p.f - 30) / 65 * 100}%"></b></span>${p.f}</td>${condTd(p)}<td class="mute">${p.v ? "" : footShort(p)}</td><td class="mute tr hm">${(p.tr || []).join(", ")}</td>
     <td class="n hm">${p.j}</td><td class="n hm">${p.g + p.gc}</td><td class="n">${p.rn ? `<b class="${rcls(p.rs / p.rn)}" title="Média de notas em ${p.rn} jogo(s)${p.mvp ? ` · ${p.mvp}x melhor em campo` : ""}">${(p.rs / p.rn).toFixed(1)}</b>` : "—"}</td>${salTd(p, risk, "hm")}
     <td class="hm">${p.v ? "" : p.ct <= st.season ? `<button class="ghost sm" data-renew="${id}" style="border-color:var(--down)">Renovar</button>` : `<span class="mute">até ${p.ct}</span>`}</td>
-    <td class="hm">${p.v ? "" : `<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="ghost sm" data-sell="${id}">Vender</button><button class="ghost sm" data-resc="${id}" title="Rescindir o contrato pagando multa">Rescindir</button></div>`}</td></tr>`; };
+    <td class="${isTecnico(st) ? "" : "hm"}">${p.v ? "" : `<div class="row" style="gap:4px;flex-wrap:nowrap">${isTecnico(st) ? `<button class="${p.sale ? "gold" : "ghost"} sm" data-list="${id}" title="Pedir à diretoria para vender">${p.sale ? "🏷️ À venda ✓" : "🏷️ Pôr à venda"}</button>` : `<button class="ghost sm" data-sell="${id}">Vender</button>`}<button class="ghost sm" data-resc="${id}" title="Rescindir o contrato pagando multa">Rescindir</button></div>`}</td></tr>`; };
   const head = (title, n, max) => `<tr class="grp" data-grp="${{ Titulares: "xi", Reservas: "bench" }[title] || "rest"}"><td colspan="13"><span>${title} <span class="mute">(${n}${max ? "/" + max : ""})</span></span></td></tr>`;
   const where = id => xi.includes(id) ? "xi" : bench.includes(id) ? "bench" : "rest";
   const sp = sel && P(sel), sw = sel && where(sel);
@@ -1138,6 +1150,8 @@ function vElenco() {
     const so = e.target.closest("[data-esort]"); if (so) { ui.eSort = ui.eSort === so.dataset.esort ? null : so.dataset.esort; return vElenco(); }
     if (isPresidente(st) && !e.target.closest("[data-sell],[data-renew],[data-resc],[data-pinfo],.clk")) return;
     const rl = e.target.closest("[data-role]"); if (rl && ui.sel) { const k = rl.dataset.role; st[k] = st[k] === ui.sel ? null : ui.sel; toast(st[k] ? (k === "captain" ? `${st.players[ui.sel].n} é o novo capitão.` : `${st.players[ui.sel].n} vai bater os pênaltis.`) : "Escolha removida: o jogo decide automaticamente."); ui.sel = null; save(true); return vElenco(); }
+    const lb = e.target.closest("[data-list]");
+    if (lb) { const p = P(+lb.dataset.list); const r = listForSale(st, p.id, !p.sale); toast(r.msg); if (r.ok) { st.news.unshift(r.msg); save(true); } return render(); }
     const sb = e.target.closest("[data-sell]"), rb = e.target.closest("[data-renew]"), mv = e.target.closest("[data-moveto]");
     if (mv) { moveTo(mv.dataset.moveto); return vElenco(); }
     const rs = e.target.closest("[data-resc]"); if (rs) { const p = P(+rs.dataset.resc), fee = rescindCost(st, p); return confirmBox(`Rescindir o contrato de ${p.n}? Faltam ${money(remainingWages(st, p))} em salários (contrato até ${p.ct}). A multa é de 50%: ${money(fee)}. Ele sai do clube e vira jogador livre.`, () => { const r = rescindPlayer(st, p.id); toast(r.msg); if (r.ok) save(true); render(); }); }
@@ -1150,7 +1164,7 @@ function vElenco() {
       return $("modalbody").querySelectorAll("[data-y]").forEach(b => b.onclick = () => { closeModal(); const r = renewPlayer(st, p.id, +b.dataset.y); toast(r.msg); if (r.ok) save(true); render(); });
     }
     const vs = e.target.closest("[data-vac]");
-    if (vs) { const v = st.vac[+vs.dataset.vac]; if (!ui.sel) return toast("Primeiro selecione na lista o jogador que vai entrar nesta posição."); const id = ui.sel;
+    if (vs) { const v = st.vac[+vs.dataset.vac]; if (!ui.sel) return vacPicker(+vs.dataset.vac); const id = ui.sel;
       if (!available(P(id))) { ui.sel = null; toast("Jogador lesionado ou suspenso não pode ser relacionado."); return vElenco(); }
       if (st.lineup.includes(id)) { st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); st.vac.push({ x: (st.tactic[id] || v).x, y: v.y }); }
       else { st.bench = st.bench.filter(x => x !== id); st.lineup.push(id); st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); }
@@ -1163,6 +1177,19 @@ function vElenco() {
   };
 }
 
+// toque na posição vaga: lista de quem pode entrar (mesma função primeiro)
+function vacPicker(i) {
+  const v = st.vac[i]; if (!v) return; const r = roleAt(v.x, v.y), c = club(st.userClub), P = id => st.players[id];
+  const cand = c.pids.map(P).filter(p => !p.v && !p.base && available(p) && !st.lineup.includes(p.id))
+    .sort((a, b) => (b.p === r) - (a.p === r) || effF(b) - effF(a));
+  modal(`<h3>Quem entra como ${esc(POS_LONG[r] || r)}?</h3><div class="vplist">${cand.map(p => `<button class="vpi${p.p === r ? " same" : ""}" data-vp="${p.id}">${posTag(p.p)}<span><b>${esc(p.n)}</b><small>força ${p.f} · ${cond(p)}% · ${p.a} anos${st.bench.includes(p.id) ? " · banco" : ""}</small></span></button>`).join("") || '<p class="mute">Nenhum jogador disponível.</p>'}</div>
+    <div class="row" style="margin-top:10px"><button class="ghost" id="vpx">Cancelar</button></div>`);
+  $("vpx").onclick = closeModal;
+  $("modalbody").querySelectorAll("[data-vp]").forEach(b => b.onclick = () => {
+    const id = +b.dataset.vp; st.bench = st.bench.filter(x => x !== id); st.lineup.push(id); st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(i, 1);
+    closeModal(); save(true); toast(`${P(id).n} entrou na escalação.`); vElenco();
+  });
+}
 // ---------- Central de campeonatos (Classificação) ----------
 const HUB = () => $("hub") || $("view");
 function compList() {

@@ -155,7 +155,7 @@ function careerAwards(T) {
   T.filter(t => t.acc).forEach(t => A.push({ season: t.season, t: `Prêmio de campanha de acesso`, ic: "🎖️" }));
   const byS = {}; T.filter(t => !t.acc).forEach(t => byS[t.season] = (byS[t.season] || 0) + 1);
   Object.entries(byS).filter(([, n]) => n >= 2).forEach(([s, n]) => A.push({ season: +s, t: `Temporada de ${n} títulos`, ic: "✨" }));
-  const C = st.cst; if (C && C.seasons) Object.entries(C.seasons).forEach(([s, S]) => { if (S.j >= 10 && S.d === 0) A.push({ season: +s, t: "Campanha invicta na temporada", ic: "🛡️" }); });
+  const C = careerStats(st); Object.entries(C.seasons).forEach(([s, S]) => { if (S.j >= 10 && S.d === 0) A.push({ season: +s, t: "Campanha invicta na temporada", ic: "🛡️" }); });
   return A.sort((a, b) => b.season - a.season);
 }
 function pressScore() {
@@ -165,7 +165,7 @@ function pressScore() {
 }
 function vCarreira() {
   const c = club(st.userClub), P = isPresidente(st), mode = st.mode && CAREER_INFO[st.mode] ? CAREER_INFO[st.mode] : { ic: "📋", t: "Técnico" };
-  const C = st.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, seasons: {} }, apr = C.j ? Math.round((C.v * 3 + C.e) / (C.j * 3) * 100) : 0;
+  const C = careerStats(st), apr = C.j ? Math.round((C.v * 3 + C.e) / (C.j * 3) * 100) : 0;
   const mood = st.mood || { torcida: 60, elenco: 60 }, press = pressScore(), elen = Math.round(mood.elenco);
   const T = careerTitles(), titles = T.filter(t => !t.acc), A = careerAwards(T);
   const seasons = (st.history || []).length + 1, firstSeason = (st.history && st.history[0] && st.history[0].season) || st.season;
@@ -183,9 +183,13 @@ function vCarreira() {
       <div class="mute">${mode.ic} ${esc(P ? "Presidente" : mode.t === "Meu clube" ? "Dono e técnico" : "Técnico")} do ${esc(c.name)} · ${seasons}ª temporada na carreira (desde ${firstSeason})${st.ntCoach ? ` · técnico da seleção ${esc(NT_NAME[st.ntCoach])}` : ""}</div></div>
       <div class="crover">${ring(overall, 64)}<small>Geral</small></div></div></div>
     <div class="card"><div class="h">Avaliações</div><div class="crev">${ev.map(([l, v, t]) => { const col = v >= 65 ? "var(--up)" : v >= 40 ? "#e0a100" : "var(--down)"; return `<div class="crrow"><div class="crl"><b>${l}</b><span style="color:${col}">${Math.round(v)}%</span></div><div class="crbar"><i style="width:${Math.max(3, Math.min(100, v))}%;background:${col}"></i></div><small class="mute">${t}</small></div>`; }).join("")}</div></div>
+    ${isTecnico(st) ? (() => { const fl = Math.round(cashFlow(st)), w = weeklyWages(st, c), tv = (st.tv && st.tv[c.div]) || 0, sale = c.pids.filter(id => st.players[id].sale).map(id => esc(gameName(st.players[id].n)));
+      return `<div class="card"><div class="h">💼 Finanças (diretoria)</div><div class="crnums">${[["Caixa", money(c.money)], ["Folha/rodada", money(w)], ["Cota de TV", money(tv)], ["Saldo/rodada", (fl >= 0 ? "+" : "") + money(fl)]].map(([l, v]) => `<div><b style="font-size:17px">${v}</b><small>${l}</small></div>`).join("")}</div>
+      <p style="margin:8px 0 0">${st.finCrisis ? "🔴 <b>Contas no limite.</b> Verba congelada; a diretoria vende reservas de salário alto na janela." : fl < 0 ? "🟡 A folha passa do que entra, mas o caixa aguenta a temporada." : "🟢 Contas equilibradas."} Verba para contratações: <b>${money(st.tBudget || 0)}</b>.</p>
+      <p class="mute" style="margin:4px 0 0">${sale.length ? `À venda a seu pedido: ${sale.join(", ")}.` : "Para pedir uma venda, toque em 🏷️ Pôr à venda no Elenco."}</p></div>`; })() : ""}
     <div class="card"><div class="h">Números da carreira</div><div class="crnums">
       ${[["Jogos", C.j], ["Vitórias", C.v], ["Empates", C.e], ["Derrotas", C.d], ["Aproveit.", apr + "%"], ["Gols pró", C.gp], ["Gols contra", C.gc], ["Títulos", titles.length]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join("")}</div>
-      ${C.bigWin && C.bigWin.d > 0 ? `<p class="mute" style="margin:8px 0 0">Maior vitória: ${C.bigWin.txt} (${C.bigWin.season})</p>` : ""}</div>
+      ${C.best ? `<p class="mute" style="margin:8px 0 0">Maior vitória: ${C.best.txt} (${C.best.season})</p>` : ""}</div>
     <div class="card"><div class="h">🏆 Títulos e conquistas</div>${T.length ? `<div class="crlist">${T.slice().reverse().map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}${t.club ? " · " + esc(club(t.club) ? club(t.club).name : "") : ""}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum título ainda. As conquistas aparecem aqui ao fim de cada temporada.</p>`}</div>
     <div class="card"><div class="h">🎖️ Prêmios</div>${A.length ? `<div class="crlist">${A.map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Ganhe títulos, acessos ou faça uma campanha invicta para receber prêmios.</p>`}</div>
     <div class="card"><div class="h">Trajetória</div><div class="crlist">
