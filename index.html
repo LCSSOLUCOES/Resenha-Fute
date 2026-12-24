@@ -39,7 +39,7 @@ textarea{padding:10px;width:100%;min-height:200px;font-family:ui-monospace,monos
 .tpitch{position:relative;aspect-ratio:68/80;width:100%;background:repeating-linear-gradient(0deg,#1d7a45 0 10%,#1a6f3f 10% 20%);border:2px solid rgba(255,255,255,.6);border-radius:8px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 .tpitch .zone{position:absolute;left:0;right:0;color:rgba(255,255,255,.28);font:700 12px Barlow,sans-serif;padding:3px 8px;pointer-events:none}.tpitch .za{top:0;height:34%;border-bottom:1px dashed rgba(255,255,255,.3)}.tpitch .zm{top:34%;height:28%;border-bottom:1px dashed rgba(255,255,255,.3)}.tpitch .zd{top:62%}
 .tpitch .box{position:absolute;left:30%;right:30%;height:9%;border:2px solid rgba(255,255,255,.45);pointer-events:none}.tpitch .b1{bottom:-2px;border-bottom:0}.tpitch .b2{top:-2px;border-top:0}
-.tok{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;width:76px;cursor:grab;color:#fff;font-weight:600;touch-action:none}.tok svg{filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.tok{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;width:76px;cursor:grab;color:#fff;font-weight:600;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.tok svg{filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
 .tok span{font-size:12px;line-height:1.05;text-shadow:0 1px 2px #000;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tok span.tn{white-space:normal;text-align:center;font-size:11.5px;max-width:80px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}.tok.up{transform:translate(-50%,-78%)}.tok.up>span.tn{order:-1}.tok.up>small{order:-2}.tok span.tn.lg{font-size:10px;line-height:1.05}.tok small{font-size:10.5px;color:#ffe680;text-shadow:0 1px 2px #000}
 .tok.sel svg{filter:drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 6px var(--gold))}.tok.off small{color:#ffb347}.tok.unav span{color:#ff8a8a;text-decoration:line-through}.tok.drag{z-index:5;cursor:grabbing;opacity:.9}
 .subgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:640px){.subgrid{grid-template-columns:minmax(0,1fr)}}.subh{font:700 18px "Barlow Condensed",sans-serif;margin-bottom:6px}
@@ -235,6 +235,8 @@ b.rgood{color:#1f9d55}b.rmid{color:inherit}b.rbad{color:#d64545}
 .crlist{display:grid;gap:6px}.cri{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.cri:last-child{border:0}.cri .ic{font-size:20px;width:30px;text-align:center}.cri span{display:grid}.cri small{font-size:12px}
 .fx .tm .ptag{display:block;font-size:12.5px;font-weight:500;color:var(--mute);margin-top:2px}.fx .tm .ptag b{color:var(--ink)}
 .vplist{display:grid;gap:6px;max-height:60vh;overflow:auto}.vpi{display:flex;gap:8px;align-items:center;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:auto}.vpi.same{border-color:var(--up)}.vpi span{display:grid}.vpi small{color:var(--mute);font-weight:400}
+.tok.armed .shirt3d,.tok.armed svg{transform:scale(1.15);filter:drop-shadow(0 0 6px #ffd400)}
+@media(max-width:900px){.selbar:not(.idle){position:fixed;left:8px;right:8px;bottom:8px;top:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:13.5px}.selbar.idle{display:none}}
 </style>
 </head>
 <body>
@@ -4091,13 +4093,21 @@ function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
 function bindPitch(root, onMove, onClick, onSwap) {
   const pitch = root.querySelector(".tpitch"); if (!pitch) return;
   let d = null;
+  // no dedo: segure ~0,3 s para arrastar; deslizar sem segurar rola a página e não mexe no jogador
+  pitch.addEventListener("touchmove", e => { if (d && d.armed) e.preventDefault(); }, { passive: false });
   pitch.addEventListener("pointerdown", e => {
-    const t = e.target.closest(".tok"); if (!t || t.classList.contains("vacslot")) return; e.preventDefault();
-    d = { t, id: +t.dataset.tok, sx: e.clientX, sy: e.clientY, moved: false }; t.setPointerCapture(e.pointerId);
+    const t = e.target.closest(".tok"); if (!t || t.classList.contains("vacslot")) return;
+    const touch = e.pointerType === "touch";
+    if (!touch) e.preventDefault();
+    d = { t, id: +t.dataset.tok, sx: e.clientX, sy: e.clientY, moved: false, armed: !touch, pid: e.pointerId };
+    if (touch) { const dd = d; dd.timer = setTimeout(() => { if (d === dd) { dd.armed = true; t.classList.add("armed"); try { t.setPointerCapture(dd.pid); } catch (_) {} if (navigator.vibrate) navigator.vibrate(15); } }, 280); }
+    else t.setPointerCapture(e.pointerId);
   });
+  pitch.addEventListener("pointercancel", () => { if (d) { clearTimeout(d.timer); d.t.classList.remove("armed"); } d = null; });
   pitch.addEventListener("pointermove", e => {
     if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
+    if (!d.armed) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 8) { clearTimeout(d.timer); d = null; } return; }
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     d.moved = true; d.t.classList.add("drag");
     const r = pitch.getBoundingClientRect();
     d.x = Math.round(Math.min(96, Math.max(4, (e.clientX - r.left) / r.width * 100)));
@@ -4108,13 +4118,12 @@ function bindPitch(root, onMove, onClick, onSwap) {
     const o = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest && el.closest(".tok")).find(t => t && t !== d.t); if (o) o.classList.add("target");
   });
   const end = e => {
-    if (!d) return; const x = d; d = null;
+    if (!d) return; const x = d; d = null; clearTimeout(x.timer); x.t.classList.remove("armed");
     if (!x.moved) return onClick(x.id);
     const other = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest && el.closest(".tok")).find(t => t && t !== x.t);
     if (other && onSwap) onSwap(x.id, +other.dataset.tok); else onMove(x.id, x.x, x.y);
   };
   pitch.addEventListener("pointerup", end);
-  pitch.addEventListener("pointercancel", () => { d = null; });
 }
 function fieldSlots(st, xi, form) {
   // distribui os titulares nas vagas do esquema; quem sobrar ocupa vagas vazias (fora de posição)
@@ -4202,6 +4211,8 @@ function vElenco() {
   const swap = (a, b) => {
     if (!available(P(a)) || !available(P(b))) { toast("Jogador lesionado ou suspenso não pode ser relacionado para este jogo."); ui.sel = null; return; }
     const wa = where(a), wb = where(b);
+    if (wa === wb && wa === "xi") { const ta = st.tactic[a], tb = st.tactic[b]; if (ta && tb) { st.tactic[a] = tb; st.tactic[b] = ta; } ui.sel = null; save(true); toast(`${P(a).n} e ${P(b).n} trocaram de posição.`); return; }
+    if (wa === wb && wa === "bench") { st.bench = st.bench.map(x => x === a ? b : x === b ? a : x); ui.sel = null; save(true); return; }
     if (wa === wb) { ui.sel = b; return; }
     const put = (grp, out, inn) => { if (grp === "xi") { st.lineup = st.lineup.map(x => x === out ? inn : x); if (st.tactic[out]) { st.tactic[inn] = st.tactic[out]; delete st.tactic[out]; } } if (grp === "bench") st.bench = st.bench.map(x => x === out ? inn : x); };
     put(wa, a, b); put(wb, b, a); ui.sel = null; save(true);
@@ -6442,7 +6453,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "245882474531843";
+const APP_VER = "20327341932243";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {

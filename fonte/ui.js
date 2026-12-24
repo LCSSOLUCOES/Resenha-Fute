@@ -1013,13 +1013,21 @@ function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
 function bindPitch(root, onMove, onClick, onSwap) {
   const pitch = root.querySelector(".tpitch"); if (!pitch) return;
   let d = null;
+  // no dedo: segure ~0,3 s para arrastar; deslizar sem segurar rola a página e não mexe no jogador
+  pitch.addEventListener("touchmove", e => { if (d && d.armed) e.preventDefault(); }, { passive: false });
   pitch.addEventListener("pointerdown", e => {
-    const t = e.target.closest(".tok"); if (!t || t.classList.contains("vacslot")) return; e.preventDefault();
-    d = { t, id: +t.dataset.tok, sx: e.clientX, sy: e.clientY, moved: false }; t.setPointerCapture(e.pointerId);
+    const t = e.target.closest(".tok"); if (!t || t.classList.contains("vacslot")) return;
+    const touch = e.pointerType === "touch";
+    if (!touch) e.preventDefault();
+    d = { t, id: +t.dataset.tok, sx: e.clientX, sy: e.clientY, moved: false, armed: !touch, pid: e.pointerId };
+    if (touch) { const dd = d; dd.timer = setTimeout(() => { if (d === dd) { dd.armed = true; t.classList.add("armed"); try { t.setPointerCapture(dd.pid); } catch (_) {} if (navigator.vibrate) navigator.vibrate(15); } }, 280); }
+    else t.setPointerCapture(e.pointerId);
   });
+  pitch.addEventListener("pointercancel", () => { if (d) { clearTimeout(d.timer); d.t.classList.remove("armed"); } d = null; });
   pitch.addEventListener("pointermove", e => {
     if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
+    if (!d.armed) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 8) { clearTimeout(d.timer); d = null; } return; }
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     d.moved = true; d.t.classList.add("drag");
     const r = pitch.getBoundingClientRect();
     d.x = Math.round(Math.min(96, Math.max(4, (e.clientX - r.left) / r.width * 100)));
@@ -1030,13 +1038,12 @@ function bindPitch(root, onMove, onClick, onSwap) {
     const o = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest && el.closest(".tok")).find(t => t && t !== d.t); if (o) o.classList.add("target");
   });
   const end = e => {
-    if (!d) return; const x = d; d = null;
+    if (!d) return; const x = d; d = null; clearTimeout(x.timer); x.t.classList.remove("armed");
     if (!x.moved) return onClick(x.id);
     const other = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest && el.closest(".tok")).find(t => t && t !== x.t);
     if (other && onSwap) onSwap(x.id, +other.dataset.tok); else onMove(x.id, x.x, x.y);
   };
   pitch.addEventListener("pointerup", end);
-  pitch.addEventListener("pointercancel", () => { d = null; });
 }
 function fieldSlots(st, xi, form) {
   // distribui os titulares nas vagas do esquema; quem sobrar ocupa vagas vazias (fora de posição)
@@ -1124,6 +1131,8 @@ function vElenco() {
   const swap = (a, b) => {
     if (!available(P(a)) || !available(P(b))) { toast("Jogador lesionado ou suspenso não pode ser relacionado para este jogo."); ui.sel = null; return; }
     const wa = where(a), wb = where(b);
+    if (wa === wb && wa === "xi") { const ta = st.tactic[a], tb = st.tactic[b]; if (ta && tb) { st.tactic[a] = tb; st.tactic[b] = ta; } ui.sel = null; save(true); toast(`${P(a).n} e ${P(b).n} trocaram de posição.`); return; }
+    if (wa === wb && wa === "bench") { st.bench = st.bench.map(x => x === a ? b : x === b ? a : x); ui.sel = null; save(true); return; }
     if (wa === wb) { ui.sel = b; return; }
     const put = (grp, out, inn) => { if (grp === "xi") { st.lineup = st.lineup.map(x => x === out ? inn : x); if (st.tactic[out]) { st.tactic[inn] = st.tactic[out]; delete st.tactic[out]; } } if (grp === "bench") st.bench = st.bench.map(x => x === out ? inn : x); };
     put(wa, a, b); put(wb, b, a); ui.sel = null; save(true);
