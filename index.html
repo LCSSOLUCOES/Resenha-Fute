@@ -4408,6 +4408,8 @@ function vElenco() {
       if (st.lineup.includes(id)) { st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); st.vac.push({ x: (st.tactic[id] || v).x, y: v.y }); }
       else { st.bench = st.bench.filter(x => x !== id); st.lineup.push(id); st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); }
       ui.sel = null; save(true); return vElenco(); }
+    // toque fora de um jogador (no gramado ou em área vazia) fecha a ficha e desfaz a seleção
+    if (ui.sel && !e.target.closest(".tok[data-tok], .selbar, [data-pid], button, select, input, label, a, summary")) { ui.sel = null; return vElenco(); }
     if (e.target.closest(".tpitch")) return;
     const pr = e.target.closest("[data-pid]"); if (!pr) return;
     const id = +pr.dataset.pid;
@@ -6637,7 +6639,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "160477006380166";
+const APP_VER = "101855973101174";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {

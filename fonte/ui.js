@@ -1181,6 +1181,8 @@ function vElenco() {
       if (st.lineup.includes(id)) { st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); st.vac.push({ x: (st.tactic[id] || v).x, y: v.y }); }
       else { st.bench = st.bench.filter(x => x !== id); st.lineup.push(id); st.tactic[id] = { x: v.x, y: v.y }; st.vac.splice(+vs.dataset.vac, 1); }
       ui.sel = null; save(true); return vElenco(); }
+    // toque fora de um jogador (no gramado ou em área vazia) fecha a ficha e desfaz a seleção
+    if (ui.sel && !e.target.closest(".tok[data-tok], .selbar, [data-pid], button, select, input, label, a, summary")) { ui.sel = null; return vElenco(); }
     if (e.target.closest(".tpitch")) return;
     const pr = e.target.closest("[data-pid]"); if (!pr) return;
     const id = +pr.dataset.pid;
