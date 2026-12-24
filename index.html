@@ -198,6 +198,41 @@ b.rgood{color:#1f9d55}b.rmid{color:inherit}b.rbad{color:#d64545}
 .psolist .pmv{display:flex;gap:3px}.psolist .pmv button{padding:2px 7px}.psolist .grip{color:var(--mute);font-size:18px;text-align:center}
 .psobox{background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;margin-bottom:12px;color:#fff}.psobox .h{text-align:center;color:#ffd400;font-weight:800;margin-bottom:6px}
 .psocols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.psocols ol{margin:0;padding-left:18px;font-size:13px;display:grid;gap:3px}.psocols li.no{opacity:.7}
+
+.pickl{display:flex;flex-direction:column;gap:2px;flex:1 1 140px;min-width:0}.pickl small{font-size:11.5px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em}.pickl select{max-width:none!important;width:100%;font-weight:700}
+@media(max-width:900px){
+ .picked{display:flex!important;flex-wrap:nowrap!important;gap:8px!important;width:100%}.picked>button{display:none!important}
+ .subs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:6px}.subs::-webkit-scrollbar{display:none}.subs button{font-size:14px;min-height:36px;padding:0 10px}
+ body{font-size:14.5px}.card{padding:12px;border-radius:12px}.card .h,.h{font-size:19px;margin-bottom:8px}
+ #view h3,.card h3{font-size:17px}
+ #tabs button{font-size:14.5px;padding:0 12px;min-height:40px}
+ #hname{font-size:22px!important}
+ button{min-height:38px;font-size:14px}
+ select,input{font-size:14.5px;min-height:38px}
+ table{font-size:13.5px}
+ .tiles .tile b,.tile .v{font-size:22px}
+ .camphead{margin-bottom:8px}
+ .clgrid{gap:6px!important}
+}
+@media(max-width:900px){
+ .mfil{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}.mfil>*{width:100%!important;max-width:none!important}.mfil>span{grid-column:1/-1}
+ table.mkt thead{display:none}table.mkt,table.mkt tbody{display:block}
+ table.mkt tr{display:grid;grid-template-columns:34px minmax(0,1fr) auto;column-gap:8px;row-gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}
+ table.mkt td{border:0!important;padding:0!important;display:block;text-align:left}
+ table.mkt td:nth-child(1){grid-row:1/6;align-self:start}
+ table.mkt td:nth-child(2){grid-column:2;font-weight:700}table.mkt td:nth-child(2) small{font-weight:400;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ table.mkt td.mf{grid-column:3;grid-row:1;font-weight:800;font-size:17px;text-align:right}table.mkt td.mf .fbar{display:none}
+ table.mkt td:nth-child(3){grid-column:2;font-size:12.5px}
+ table.mkt td[data-l]{display:inline;font-size:12.5px;color:var(--mute)}table.mkt td[data-l]::after{content:" " attr(data-l)}
+ table.mkt td:nth-child(4){grid-column:2;grid-row:3}table.mkt td:nth-child(6){grid-column:2;grid-row:4;color:var(--ink);font-weight:700}table.mkt td:nth-child(7){grid-column:2;grid-row:5}
+ table.mkt td.mb{grid-column:3;grid-row:2/6;align-self:end;display:flex;flex-direction:column;gap:4px}
+ table.mkt td[colspan]{grid-column:1/-1}
+}
+.crhead .crname{font:800 22px "Barlow Condensed",sans-serif}.crhead .crover{margin-left:auto;display:grid;justify-items:center;font-size:11px}
+#view>.card+.card,#view>.crhead+.card{margin-top:12px}
+.crev{display:grid;gap:12px}.crl{display:flex;justify-content:space-between}.crl span{font-weight:800}.crbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:4px 0 2px}.crbar i{display:block;height:100%;border-radius:4px}
+.crnums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.crnums div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.crnums b{display:block;font:800 22px "Barlow Condensed",sans-serif}.crnums small{color:var(--mute);font-size:11.5px}
+.crlist{display:grid;gap:6px}.cri{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.cri:last-child{border:0}.cri .ic{font-size:20px;width:30px;text-align:center}.cri span{display:grid}.cri small{font-size:12px}
 </style>
 </head>
 <body>
@@ -1036,6 +1071,13 @@ function playFixture(st, fx, m) {
   [fx.h, fx.a].forEach(cid => { const i = mgrIdx(st, cid); if (i >= 0) withMgr(st, i, () => userAfterGame(st, fx, m)); });
   return res;
 }
+// números da carreira: jogos, vitórias, empates, derrotas, gols; e por temporada
+function careerCount(st, gf, ga) {
+  const C = st.cst = st.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, since: st.season, seasons: {}, nt: [] };
+  const S = C.seasons[st.season] = C.seasons[st.season] || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, club: st.userClub };
+  for (const X of [C, S]) { X.j++; X.gp += gf; X.gc += ga; if (gf > ga) X.v++; else if (gf < ga) X.d++; else X.e++; }
+  if (!C.bigWin || gf - ga > C.bigWin.d) C.bigWin = { d: gf - ga, txt: `${gf} × ${ga}`, season: st.season };
+}
 function userAfterGame(st, fx, m) {
   {
     const me = st.userClub, gf = fx.h === me ? m.hg : m.ag, ga = fx.h === me ? m.ag : m.hg, opp = st.clubs[fx.h === me ? fx.a : fx.h].name;
@@ -1043,6 +1085,7 @@ function userAfterGame(st, fx, m) {
     if (fx.kind === "K" && fx.decisive) tail = (m.winner === me ? "classificado!" : "eliminado.") + (m.pen ? ` (pênaltis ${fx.h === me ? m.pen[0] : m.pen[1]}-${fx.h === me ? m.pen[1] : m.pen[0]})` : "");
     st.roundNews.push(`${fxLabel(st, fx)}: ${st.clubs[me].name} ${gf} × ${ga} ${opp} — ${tail}`);
     (st.roundResults = st.roundResults || []).push(m.winner === me ? "V" : m.winner ? "D" : "E");
+    careerCount(st, gf, ga);
     if (fx.kind === "L") boardAfter(st, m.winner === me ? 4 : m.winner ? -3 : 1);
     else if (fx.decisive) boardAfter(st, m.winner === me ? 3 : -5);
   }
@@ -1302,7 +1345,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1556,6 +1599,7 @@ function ntChampion(st, T) {
   const name = ntKeyName(T.key);
   st.ntc.hist.push({ season: st.season, key: T.key, champion: T.champion, vice: T.vice });
   const N = st.nt[T.champion]; N.titles[T.key] = (N.titles[T.key] || 0) + 1;
+  { const H = humanNT(st, T.champion); if (H) { H.cst = H.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, since: st.season, seasons: {}, nt: [] }; (H.cst.nt = H.cst.nt || []).push({ season: st.season, name: `${name} (${NT_NAME[T.champion]})` }); } }
   forEachMgr(st, () => { st.news.unshift(`🏆 ${NT_NAME[T.champion]} é campeã da ${name} ${st.season}!`); });
 }
 // ---------- começo de cada temporada ----------
@@ -3131,12 +3175,26 @@ function startGame() {
 }
 
 // ---------- Estrutura ----------
-const TABS = [["inicio", "Início"], ["elenco", "Elenco"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
+const TABS = [["inicio", "Início"], ["carreira", "Minha carreira"], ["elenco", "Elenco"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
 $("hgear").onclick = () => { tab = "salvar"; render(); setTimeout(() => $("cfgcard") && $("cfgcard").scrollIntoView({ block: "start" }), 0); };
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (b) { tab = b.dataset.t; ui.sel = null; render(); window.scrollTo(0, 0); } };
 const setHH = () => { const h = document.querySelector("header.top"); if (h && h.offsetHeight) document.documentElement.style.setProperty("--hh", h.offsetHeight + "px"); };
 addEventListener("resize", setHH);
 function nextComp() { const pf = pendingUserFixtures(st)[0]; return pf ? compOf(pf.key) : compOf(club(st.userClub).div); }
+function enhancePickers() {
+  if (!matchMedia("(max-width:900px)").matches) return;
+  document.querySelectorAll("#view [data-pick]").forEach(box => {
+    if (box.querySelector(":scope > .pickl")) return;
+    const btns = [...box.querySelectorAll(":scope > button")]; if (btns.length < 2) return;
+    const lab = document.createElement("label"); lab.className = "pickl"; lab.innerHTML = `<small>${box.dataset.pick}</small>`;
+    const sel = document.createElement("select");
+    btns.forEach((b, i) => { const o = document.createElement("option"); o.value = i; o.textContent = b.textContent.trim(); if (b.classList.contains("on") || b.classList.contains("gold")) o.selected = true; sel.appendChild(o); });
+    sel.onchange = () => btns[+sel.value].click();
+    lab.appendChild(sel); box.insertBefore(lab, btns[0]); box.classList.add("picked");
+    const cs = box.querySelector(":scope > select:not(.pk)"); if (cs && !cs.closest(".pickl")) { const l2 = document.createElement("label"); l2.className = "pickl"; l2.innerHTML = "<small>País</small>"; box.insertBefore(l2, cs); l2.appendChild(cs); }
+  });
+}
+new MutationObserver(() => requestAnimationFrame(enhancePickers)).observe($("view"), { childList: true, subtree: true });
 function render() {
   const c = club(st.userClub); $("view").onclick = null;
   if (!live) loadCards(st, [st.userClub], nextComp());
@@ -3146,7 +3204,7 @@ function render() {
   $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   { const on = $("tabs").querySelector(".on"), T = $("tabs"); if (on && T.scrollWidth > T.clientWidth) T.scrollLeft = Math.max(0, on.offsetLeft - (T.clientWidth - on.offsetWidth) / 2); }
   setHH();
-  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel })[tab]();
+  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel, carreira: vCarreira })[tab]();
   if (ON) { updateNetHeader(); if (tab === "inicio") onlineHome(); }
   if (ON && ON.busy) return; // online: avisos só depois de assistir à rodada
   if (st.pendingJobs && !isPresidente(st)) showJobs(true);
@@ -4164,7 +4222,7 @@ function vCamp() {
   if (ui.comp === "SUP" && !CT) subs.splice(1, 1);
   const RGC = ui.comp === "EST" || ui.comp === "REG" || ui.comp === "CWC" || String(ui.comp).startsWith("NC_");
   if (!RGC && !subs.some(([k]) => k === ui.sub)) ui.sub = "tabela";
-  $("view").innerHTML = `<div class="camphead"><div class="comps">${countrySelect("campcc", ui.country, true)}${comps.map(([k, l]) => `<button class="${k === ui.comp ? "on" : ""}" data-comp="${k}">${l}</button>`).join("")}</div>
+  $("view").innerHTML = `<div class="camphead"><div class="comps" data-pick="Campeonato">${countrySelect("campcc", ui.country, true)}${comps.map(([k, l]) => `<button class="${k === ui.comp ? "on" : ""}" data-comp="${k}">${l}</button>`).join("")}</div>
     <div class="subs">${subs.map(([k, l]) => `<button class="${k === ui.sub ? "on" : ""}" data-sub="${k}">${l}</button>`).join("")}</div>${cupNote}</div><div id="hub"></div>`;
   $("view").querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { ui.comp = b.dataset.comp; ui.tGroup = null; ui.tView = "1"; ui.rRound = null; vCamp(); });
   $("campcc").onchange = e => { ui.country = e.target.value; ui.comp = null; ui.tGroup = null; ui.tView = "1"; ui.rRound = null; vCamp(); };
@@ -4371,13 +4429,13 @@ function vMercado() {
   $("view").innerHTML = `<div class="card"><div class="h">Mercado de transferências</div>${isTecnico(st) ? `<p class="winbar open">📋 Verba da diretoria para contratações: <b>${money(st.tBudget || 0)}</b> (metade do que você vender volta para a verba)</p>` : ""}
     <p class="winbar ${W.open ? "open" : "closed"}">${W.open ? "🟢" : "🔴"} ${esc(W.txt)}. ${W.open ? "Pode comprar e pegar emprestado de outros clubes." : "Fora da janela, só dá para contratar jogadores sem clube, dar lance em leilão e assinar pré-contrato com quem está no último ano."}</p>
     ${auRows ? `<div class="subh">🔨 Leilão de jogadores livres <span class="mute">(o maior lance de luvas leva; os clubes também dão lances a cada rodada)</span></div><div class="scroll"><table><thead><tr><th>Pos</th><th>Nome</th><th>Força</th><th class="n">Maior lance</th><th class="n">Termina</th><th></th></tr></thead><tbody>${auRows}</tbody></table></div>` : ""}
-    <div class="row" style="margin-bottom:10px">${divSelect("mdiv", ui.mDiv, `<option value="L" ${freeMode ? "selected" : ""}>Sem clube (${st.free.length})</option>`)}
+    <div class="row mfil" style="margin-bottom:10px">${divSelect("mdiv", ui.mDiv, `<option value="L" ${freeMode ? "selected" : ""}>Sem clube (${st.free.length})</option>`)}
       <select id="mpos"><option value="">Todas as posições</option>${POS_ORDER.map(k => `<option value="${k}" ${k === ui.mPos ? "selected" : ""}>${POS_LONG[k]}</option>`).join("")}</select>
       <input id="mq" placeholder="Buscar nome" value="${esc(ui.mQ)}" style="width:170px">
       <input id="mmax" inputmode="decimal" placeholder="Preço máx. (R$ mi)" value="${esc(ui.mMax)}" style="width:170px">
       <span class="mute">Seu caixa: <b>${money(c.money)}</b></span></div>
-    <div class="scroll"><table><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th class="n">Idade</th><th>Força</th><th class="n">${freeMode ? "Luvas" : "Preço"}</th><th class="n">Salário/mês</th><th></th></tr></thead><tbody>
-    ${list.map(p => `<tr><td>${posTag(p.p)}</td><td>${esc(p.n)}<br><small class="mute">${(p.tr || []).join(", ")}</small></td><td>${p.club ? `<span class="row clk" data-club="${p.club}" style="gap:6px;flex-wrap:nowrap">${badge(club(p.club), 20)}${esc(club(p.club).short)}</span>` : '<span class="mute">Livre</span>'}</td><td class="n">${p.a}</td><td><span class="fbar"><b style="width:${(p.f - 30) / 65 * 100}%"></b></span>${p.f}</td><td class="n">${money(price(p))}</td><td class="n">${money(p.sal)}</td><td><button data-buy="${p.id}" style="min-height:36px" ${p.club && !W.open ? `disabled title="${esc(W.txt)}"` : ""}>${p.club ? "Negociar" : "Contratar"}</button>${canPre(st, p) ? `<button class="sm ghost" data-pre="${p.id}" title="Último ano de contrato: chega de graça no fim da temporada" style="min-height:36px">Pré-contrato</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mute">${freeMode ? "Nenhum jogador sem clube no momento. Eles aparecem no fim de cada temporada." : "Nenhum jogador com esses filtros."}</td></tr>`}
+    <div class="scroll"><table class="mkt"><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th class="n">Idade</th><th>Força</th><th class="n">${freeMode ? "Luvas" : "Preço"}</th><th class="n">Salário/mês</th><th></th></tr></thead><tbody>
+    ${list.map(p => `<tr><td>${posTag(p.p)}</td><td>${esc(p.n)}<br><small class="mute">${(p.tr || []).join(", ")}</small></td><td>${p.club ? `<span class="row clk" data-club="${p.club}" style="gap:6px;flex-wrap:nowrap">${badge(club(p.club), 20)}${esc(club(p.club).short)}</span>` : '<span class="mute">Livre</span>'}</td><td class="n" data-l="anos">${p.a}</td><td class="mf"><span class="fbar"><b style="width:${(p.f - 30) / 65 * 100}%"></b></span>${p.f}</td><td class="n" data-l="${freeMode ? "luvas" : "preço"}">${money(price(p))}</td><td class="n" data-l="salário">${money(p.sal)}</td><td class="mb"><button data-buy="${p.id}" style="min-height:36px" ${p.club && !W.open ? `disabled title="${esc(W.txt)}"` : ""}>${p.club ? "Negociar" : "Contratar"}</button>${canPre(st, p) ? `<button class="sm ghost" data-pre="${p.id}" title="Último ano de contrato: chega de graça no fim da temporada" style="min-height:36px">Pré-contrato</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mute">${freeMode ? "Nenhum jogador sem clube no momento. Eles aparecem no fim de cada temporada." : "Nenhum jogador com esses filtros."}</td></tr>`}
     </tbody></table></div><p class="mute">Mostrando até 60 jogadores, do mais forte ao mais fraco.</p></div>`;
   $("mdiv").onchange = e => { ui.mDiv = e.target.value; vMercado(); };
   $("mpos").onchange = e => { ui.mPos = e.target.value; vMercado(); };
@@ -5015,8 +5073,8 @@ function vClubes() {
     <div class="card"><div class="h">Elenco em números</div>
       <div class="tiles"><div><small>Jogadores</small><b>${pros.length}</b><span class="mute">${pros.length - real.length} a definir</span></div><div><small>Idade média</small><b>${avg(real, p => p.a).toFixed(1)}</b></div><div><small>Força média</small><b>${avg(real, p => p.f).toFixed(0)}</b></div><div><small>Valor do elenco</small><b>${money(value)}</b></div></div>
       <div class="posbars">${byPos.map(([k, n]) => `<div>${posTag(k)}<span class="pb"><i style="width:${Math.min(100, n / 8 * 100)}%"></i></span><b>${n}</b></div>`).join("")}</div>
-      <div class="lists"><div><small class="mute">Destaques</small>${top.map(p => `<div class="li">${posTag(p.p)} ${esc(p.n)} <b>${p.f}</b></div>`).join("")}</div>
-      <div><small class="mute">Artilheiro</small><div class="li">${scorer && (scorer.g + scorer.gc) ? `${esc(scorer.n)} <b>${scorer.g + scorer.gc} gols</b>` : "—"}</div>
+      <div class="lists"><div><small class="mute">Destaques</small>${top.map(p => `<div class="li">${posTag(p.p)} ${esc(gameName(p.n))} <b>${p.f}</b></div>`).join("")}</div>
+      <div><small class="mute">Artilheiro</small><div class="li">${scorer && (scorer.g + scorer.gc) ? `${esc(gameName(scorer.n))} <b>${scorer.g + scorer.gc} gols</b>` : "—"}</div>
         <small class="mute">Contratos acabando em ${st.season}</small><div class="li">${expiring.length ? expiring.map(p => esc(p.n)).join(", ") : "nenhum"}</div>
         <small class="mute">Desfalques</small><div class="li">${injured.length ? injured.map(p => esc(p.n) + (p.inj ? ` (lesão ${p.inj})` : " (suspenso)")).join(", ") : "nenhum"}</div></div></div>
     </div>
@@ -5121,8 +5179,8 @@ function vClubesList() {
   const d = lgs.includes(ui.clDiv) ? ui.clDiv : lgs.includes(club(st.userClub).div) ? club(st.userClub).div : lgs[0];
   const ids = [...st.divisions[d]].sort((a, b) => club(a).name.localeCompare(club(b).name));
   $("view").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="h" style="margin:0">Ligas e clubes</div>
-      <div class="row">${countrySelect("clcc", cc)}<div class="comps" style="margin:0">${lgs.map(k => `<button class="${k === d ? "on" : ""}" data-cld="${k}">${esc(DIV_NAME[k])}</button>`).join("")}</div></div></div>
-    <p class="mute" style="margin-top:0">Escolha um clube para ver o plantel, a base e fazer propostas de compra ou empréstimo.</p>
+      <div class="row">${countrySelect("clcc", cc)}<div class="comps" data-pick="Divisão" style="margin:0">${lgs.map(k => `<button class="${k === d ? "on" : ""}" data-cld="${k}">${esc(DIV_NAME[k])}</button>`).join("")}</div></div></div>
+    <p class="mute hidem" style="margin-top:0">Escolha um clube para ver o plantel, a base e fazer propostas de compra ou empréstimo.</p>
     <div class="clgrid">${ids.map(id => { const c = club(id), real = proIds(st, id).filter(p => !st.players[p].v).length;
       return `<button class="clbtn ${id === st.userClub ? "mine" : ""}" data-club="${id}">${badge(c, 34)}<span><b>${esc(c.name)}</b><small>${esc(c.uf)} · ${real ? real + " jogadores" : "elenco a definir"}</small></span></button>`; }).join("")}</div></div>`;
   $("clcc").onchange = e => { ui.clCountry = e.target.value; ui.clDiv = null; vClubesList(); };
@@ -5803,7 +5861,7 @@ function vSel() {
         <div class="ntgroups">${T.groups.map((g, i) => `<div><div class="subh">Grupo ${"ABCDEFGHIJKL"[i]}</div>${tableHTML(g, T.res.filter(r => g.includes(r.h)), qset ? (j => "") : null)}</div>`).join("")}</div>`;
     }
   }
-  $("view").innerHTML = mine + `<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${chips.map(([k, l]) => `<button class="${ui.ntv === k ? "gold" : "ghost"} sm" data-ntv="${k}">${esc(l)}</button>`).join("")}</div>${body}</div>`;
+  $("view").innerHTML = mine + `<div class="card"><div class="row" data-pick="Competição" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${chips.map(([k, l]) => `<button class="${ui.ntv === k ? "gold" : "ghost"} sm" data-ntv="${k}">${esc(l)}</button>`).join("")}</div>${body}</div>`;
   $("view").onclick = e => {
     const v = e.target.closest("[data-ntv]"); if (v) { ui.ntv = v.dataset.ntv; return vSel(); }
     const n = e.target.closest("[data-nt]"); if (n) return ntSquadModal(n.dataset.nt);
@@ -6177,6 +6235,67 @@ function careerBind() {
     confirmBox(isPresidente(st) ? `Renunciar à presidência do ${club(st.userClub).name}? A carreira de presidente termina aqui. Não dá para desfazer.` : `Pedir demissão do ${club(st.userClub).name}? Você sai agora e escolhe um dos clubes que te quiserem. Não dá para voltar atrás.`,
       () => { const r = resign(st); toast(r.msg); save(true); render(); }); });
 }
+
+// ---------- Minha carreira: avaliações, números, títulos, prêmios e trajetória ----------
+function careerTitles() {
+  const out = [], H = st.history || [];
+  H.forEach((x, i) => {
+    const u = x.user, add = (t, ic = "🏆") => out.push({ season: x.season, club: u, t, ic });
+    ["A", "B", "C", "D"].forEach(k => { if (x[k] === u) add("Campeão da " + divFull(k)); });
+    if (x.cup === u) add("Copa do Brasil"); if (x.sup === u) add("Supercopa Rei");
+    Object.entries(x.w || {}).forEach(([k, id]) => { if (id === u) add(DIV_NAME[k] || k); });
+    Object.entries(x.ct || {}).forEach(([k, id]) => { if (id === u) { const L = (CONT_LIST.find(([kk]) => kk === k) || [])[1] || k; add(L, "🌎"); } });
+    Object.entries(x.rg || {}).forEach(([k, id]) => { if (id === u) add((x.rgn && x.rgn[k]) || k, "🥇"); });
+    const nxt = H[i + 1], nd = nxt ? nxt.div : (u === st.userClub ? club(st.userClub).div : null);
+    if (nd && x.div && nd < x.div && (!nxt || nxt.user === u)) out.push({ season: x.season, club: u, t: `Acesso para a ${divFull(nd)}`, ic: "⬆️", acc: true });
+  });
+  ((st.cst && st.cst.nt) || []).forEach(n => out.push({ season: n.season, club: null, t: n.name, ic: "🌍" }));
+  return out;
+}
+function careerAwards(T) {
+  const A = [];
+  T.filter(t => !t.acc && /^Campeão da Série/.test(t.t)).forEach(t => A.push({ season: t.season, t: `Técnico do ano · ${t.t.replace("Campeão da ", "")}`, ic: "🎖️" }));
+  T.filter(t => t.acc).forEach(t => A.push({ season: t.season, t: `Prêmio de campanha de acesso`, ic: "🎖️" }));
+  const byS = {}; T.filter(t => !t.acc).forEach(t => byS[t.season] = (byS[t.season] || 0) + 1);
+  Object.entries(byS).filter(([, n]) => n >= 2).forEach(([s, n]) => A.push({ season: +s, t: `Temporada de ${n} títulos`, ic: "✨" }));
+  const C = st.cst; if (C && C.seasons) Object.entries(C.seasons).forEach(([s, S]) => { if (S.j >= 10 && S.d === 0) A.push({ season: +s, t: "Campanha invicta na temporada", ic: "🛡️" }); });
+  return A.sort((a, b) => b.season - a.season);
+}
+function pressScore() {
+  const R = (st.roundResults || []).slice(-8), pts = R.length ? R.reduce((s, r) => s + (r === "V" ? 3 : r === "E" ? 1 : 0), 0) / (R.length * 3) * 100 : 50;
+  const exp = st.expected || 10, pos = st.round >= 3 ? (userPos(st) || exp) : exp;
+  return Math.max(0, Math.min(100, Math.round(45 + (pts - 50) * 0.6 + (exp - pos) * 3)));
+}
+function vCarreira() {
+  const c = club(st.userClub), P = isPresidente(st), mode = st.mode && CAREER_INFO[st.mode] ? CAREER_INFO[st.mode] : { ic: "📋", t: "Técnico" };
+  const C = st.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, seasons: {} }, apr = C.j ? Math.round((C.v * 3 + C.e) / (C.j * 3) * 100) : 0;
+  const mood = st.mood || { torcida: 60, elenco: 60 }, press = pressScore(), elen = Math.round(mood.elenco);
+  const T = careerTitles(), titles = T.filter(t => !t.acc), A = careerAwards(T);
+  const seasons = (st.history || []).length + 1, firstSeason = (st.history && st.history[0] && st.history[0].season) || st.season;
+  const say = (v, good, mid, bad) => v >= 65 ? good : v >= 40 ? mid : bad;
+  const ev = [
+    [P ? "Conselho" : "Diretoria", st.board.conf, say(st.board.conf, "Confia no seu trabalho e banca o projeto.", "Está satisfeita, mas cobra resultados.", "Perdeu a paciência: o cargo está em risco.")],
+    ["Torcida", mood.torcida, say(mood.torcida, "Canta o seu nome na arquibancada.", "Apoia, mas desconfia de alguns jogos.", "Protesta e pede mudanças.")],
+    ["Elenco", elen, say(elen, "O grupo está fechado com você.", "Ambiente normal, alguns insatisfeitos.", "Vestiário rachado, jogadores reclamando.")],
+    ["Imprensa", press, say(press, "Elogia o time e a sua campanha.", "Divide opiniões sobre o seu trabalho.", "Critica as escolhas e a campanha.")]
+  ];
+  const overall = Math.round(ev.reduce((s, e) => s + e[1], 0) / ev.length);
+  const yr = Object.entries(C.seasons || {}).sort((a, b) => b[0] - a[0]);
+  const hist = (st.history || []).slice().reverse();
+  $("view").innerHTML = `<div class="crhead card"><div class="row" style="gap:12px;flex-wrap:nowrap">${badge(c, 54)}<div style="min-width:0"><div class="crname">${esc(st.coach)}</div>
+      <div class="mute">${mode.ic} ${esc(P ? "Presidente" : mode.t === "Meu clube" ? "Dono e técnico" : "Técnico")} do ${esc(c.name)} · ${seasons}ª temporada na carreira (desde ${firstSeason})${st.ntCoach ? ` · técnico da seleção ${esc(NT_NAME[st.ntCoach])}` : ""}</div></div>
+      <div class="crover">${ring(overall, 64)}<small>Geral</small></div></div></div>
+    <div class="card"><div class="h">Avaliações</div><div class="crev">${ev.map(([l, v, t]) => { const col = v >= 65 ? "var(--up)" : v >= 40 ? "#e0a100" : "var(--down)"; return `<div class="crrow"><div class="crl"><b>${l}</b><span style="color:${col}">${Math.round(v)}%</span></div><div class="crbar"><i style="width:${Math.max(3, Math.min(100, v))}%;background:${col}"></i></div><small class="mute">${t}</small></div>`; }).join("")}</div></div>
+    <div class="card"><div class="h">Números da carreira</div><div class="crnums">
+      ${[["Jogos", C.j], ["Vitórias", C.v], ["Empates", C.e], ["Derrotas", C.d], ["Aproveit.", apr + "%"], ["Gols pró", C.gp], ["Gols contra", C.gc], ["Títulos", titles.length]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+      ${C.bigWin && C.bigWin.d > 0 ? `<p class="mute" style="margin:8px 0 0">Maior vitória: ${C.bigWin.txt} (${C.bigWin.season})</p>` : ""}</div>
+    <div class="card"><div class="h">🏆 Títulos e conquistas</div>${T.length ? `<div class="crlist">${T.slice().reverse().map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}${t.club ? " · " + esc(club(t.club) ? club(t.club).name : "") : ""}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum título ainda. As conquistas aparecem aqui ao fim de cada temporada.</p>`}</div>
+    <div class="card"><div class="h">🎖️ Prêmios</div>${A.length ? `<div class="crlist">${A.map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Ganhe títulos, acessos ou faça uma campanha invicta para receber prêmios.</p>`}</div>
+    <div class="card"><div class="h">Trajetória</div><div class="crlist">
+      <div class="cri"><span class="ic">${badge(c, 26)}</span><span><b>${st.season} · ${esc(c.name)}</b><small class="mute">${esc(divFull(c.div))} · em andamento${C.seasons && C.seasons[st.season] ? ` · ${C.seasons[st.season].v}V ${C.seasons[st.season].e}E ${C.seasons[st.season].d}D` : ""}</small></span></div>
+      ${hist.map(x => { const S = C.seasons && C.seasons[x.season], cl = club(x.user); return `<div class="cri"><span class="ic">${cl ? badge(cl, 26) : ""}</span><span><b>${x.season} · ${esc(cl ? cl.name : "")}</b><small class="mute">${x.pos}º na ${esc(divFull(x.div))}${S ? ` · ${S.v}V ${S.e}E ${S.d}D` : ""}</small></span></div>`; }).join("")}
+      ${(st.career || []).map(x => `<div class="cri"><span class="ic">🚪</span><span><b>Saiu do ${esc(x.club)}</b><small class="mute">${x.until}, rodada ${x.round}</small></span></div>`).join("")}</div></div>`;
+}
 // Estádio onde cada clube mais mandou jogos (ESPN, temporada 2025; gerado por tools/stad.py)
 const STADIUM_REAL = {"acg": "Estádio Antônio Accioly", "amg": "Estádio Raimundo Sampaio (Independência)", "ath": "Estádio Joaquim Portugal", "ava": "Estádio da Ressacada", "bah": "Casa de Apostas Arena Fonte Nova", "bfs": "Arena Nicnet", "bot": "Estádio Olímpico Nilton Santos", "cam": "Arena MRV", "cap": "Estádio Mário Celso Petraglia", "cea": "Castelão", "cor": "Neo Química Arena", "crb": "Estádio Rei Pelé", "cri": "Heriberto Hülse", "cru": "Estadio Mineirão", "cui": "Arena Pantanal", "fla": "Estadio do Maracana", "flu": "Estadio do Maracana", "goi": "Estádio de Hailé Pinheiro", "gre": "Grêmio Arena", "int": "Estadio Beira-Rio", "mir": "Estadio José Maria de Campos Maia", "nov": "Estádio Dr. Jorge Ismael de Biasi", "ope": "Germano Krüger", "pal": "Allianz Parque", "pon": "Moisés Lucarelli", "rbb": "Estádio Cicero de Souza Marques", "san": "Estádio Vila Belmiro (Urbano Caldeira)", "sao": "MorumBIS", "spt": "Arena Pernambuco", "vas": "Estádio São Januário", "vil": "Onésio Brasileiro Alvarenga", "vit": "Estadio Manoel Barradas", "w10": "Estadio Tomás Adolfo Ducó", "w10000": "Campus de Maldonado (Domingo Burgueño Miguel)", "w10058": "Malvinas Argentinas (Los Polvorines)", "w10060": "Estadio Claudio Chiqui Tapia", "w1007": "Luis Franzini", "w101": "Estadio de Vallecas", "w1010": "Pankritio Stadium", "w1011": "Estadio Jocay", "w10122": "Estadio Germán Contreras", "w10125": "Estadio Caliente", "w10144": "Estadio Municipal Nicolás Chahuán", "w10146": "Don León Kolbovsky", "w10149": "Estadio de Colegiales", "w10151": "Juan Pasquale", "w10154": "Nuevo Francisco Urbano", "w10157": "Dr. Osvaldo Baletto", "w10158": "Eva Perón", "w10162": "Alfredo Beranger", "w10163": "20 de Octubre", "w102": "Estadio de la Cerámica", "w103": "San Siro", "w10307": "Estadio Jocay", "w10309": "Jaraguay (Municipal de Montería)", "w10311": "Estadio Víctor Agustín Ugarte", "w10318": "Estadio Huancayo", "w10374": "Presbítero Bartolomé Grella", "w10382": "MDCC-Arena", "w104": "Olimpico", "w105": "New Balance Arena", "w10678": "Nouste Camp", "w1068": "Riyadh Air Metropolitano", "w107": "Renato Dall'Ara", "w10739": "Subaru Park", "w10743": "Monumental de Vicente López", "w109": "Stadio Artemio Franchi", "w11": "Estadio Libertadores de América", "w110": "San Siro", "w111": "Allianz Stadium", "w11137": "Comunale Aldo Gastaldi", "w11139": "Stadio Druso", "w112": "Olimpico", "w113": "Via Del Mare", "w114": "Stadio Diego Armando Maradona", "w11420": "Red Bull Arena", "w11429": "Samsun 19 Mayis Stadium", "w11431": "Panetolikos Stadium", "w115": "Ennio Tardini", "w11550": "Nature Energy Park", "w11551": "Stade de la Tuilière", "w11553": "Kleánthis Vikelídis Stadium", "w118": "Stadio Friuli", "w11884": "Stade Bauer", "w11963": "Juan Alberto García", "w11978": "Estadio Omar Higinio Sperdutti", "w11989": "'Estadio Único Madre de Ciudades", "w11990": "Doctores José y Antonio Castiglione", "w11993": "Padre Ernesto Martearena", "w11995": "Estadio Inca Garcilaso de la Vega", "w12": "Ciudad de Lanús", "w12011": "Inter&Co Stadium", "w121": "Vonovia Ruhrstadion", "w122": "RheinEnergieStadion", "w12215": "Estádio de São Miguel", "w12216": "Estádio António Coimbra da Mota", "w124": "Signal Iduna Park", "w125": "Deutsche Bank Park", "w12597": "Estadio Municipal de El Plantío", "w126": "Europa-Park Stadion", "w12698": "Estádio Municipal 22 de Junho", "w127": "Volksparkstadion", "w129": "Olympic Stadium Berlin", "w13": "Eduardo Gallardón", "w130": "Fritz-Walter Stadion", "w13033": "Al Fateh Club Stadium", "w130875": "Municipal Villa Ingenio", "w130899": "King Khalid Sport City Stadium", "w131": "BayArena", "w131235": "Easi Arena", "w132": "Allianz Arena", "w13294": "Lavanttal-Arena", "w134": "MHPArena", "w13481": "Estadio Olímpico de la UCV", "w137": "Weserstadion", "w13783": "Estadio José Antonio Anzoátegui", "w1382": "Generali-Arena", "w139": "Johan Cruijff Arena", "w13913": "Estadio Ofelia Rosenzuaig", "w14": "Marcelo Bielsa", "w140": "AFAS Stadion", "w142": "De Kuip", "w143": "Fortuna Sittard Stadion", "w145": "Euroborg", "w146": "Abe Lenstra Stadion", "w147": "Goffertstadion", "w148": "Philips Stadion", "w15": "Presidente Perón (Cilindro de Avellaneda)", "w151": "Sparta-Stadion Het Kasteel", "w152": "De Grolsch Veste", "w153": "Stadion Galgenwaard", "w1538": "Estadi Ciutat de València", "w156": "Koning Willem II Stadion", "w15720": "Estadio Libertad Financiera", "w15784": "Estádio Municipal de Arouca", "w16": "Estadio Más Monumental", "w160": "Parc des Princes", "w166": "Decathlon Arena - Stade Pierre-Mauroy", "w167": "Groupama Stadium", "w169": "Roazhon Park", "w17": "Gigante de Arroyito", "w17086": "Estadio Banco Guayaquil", "w17090": "Estadio Olímpico de la UCV", "w171": "Stade Municipal de Roudourou", "w17176": "Estadio Fernando Guerrero Guerrero", "w172": "Stade de l'Abbé-Deschamps", "w17352": "Ciudad de Caseros", "w17362": "Allianz Field", "w174": "Stade Louis II", "w175": "Stade Bollaert-Delelis", "w17530": "Pier Luigi Penzo", "w17534": "Estadio Municipal de Butarque", "w17544": "Bosuilstadion", "w176": "Stade Vélodrome", "w17606": "Yankee Stadium", "w177": "Stade Saint-Symphorien", "w17702": "Guillermo Laza", "w178": "Stade Geoffroy Guichard", "w17814": "Estadio La Ciudadela", "w17851": "Estadio Olímpico Benito Juárez", "w179": "Stadium Municipal de Toulouse", "w18": "Estadio Pedro Bidegain", "w180": "Stade de la Meinau", "w18066": "Parc des Sports", "w18153": "Juan Maldonado Gamarra", "w182": "Soldier Field", "w18260": "Coliseo del Golfo", "w18267": "TQL Stadium", "w18284": "Arturo Miranda", "w183": "ScottsMiracle-Gro Field", "w184": "Dick's Sporting Goods Park", "w18418": "Mercedes-Benz Stadium", "w18439": "Estadio Universidad Indoamérica Bellavista", "w18459": "Al Taawon Club Stadium", "w185": "Toyota Stadium", "w186": "Children's Mercy Park", "w187": "Dignity Health Sports Park", "w18794": "Tivoli Stadion Tirol", "w189": "Gillette Stadium", "w1895": "Vodafone Park", "w18966": "BMO Stadium", "w18986": "GEODIS Park", "w18995": "Complejo Deportivo Socialista", "w19": "Mario Alberto Kempes", "w190": "Sports Illustrated Stadium", "w19002": "Parque Alfredo Víctor Viera", "w191": "PayPal Park", "w19145": "Estadio Miguel Sancho", "w19195": "Estadio Lucio Fariña Fernández", "w1929": "Estádio da Luz", "w193": "Audi Field", "w19425": "Municipal Villa Ingenio", "w2": "Tres de Febrero", "w20": "15 de Abril", "w20032": "Stade de Genève", "w20043": "Panthessaliko Stadium", "w20070": "Gaziantep Stadium", "w20179": "Estadi de la FAF d'Encamp", "w20232": "Chase Stadium", "w20293": "Estadio Campeones del '36", "w20695": "9 de Mayo", "w20729": "Recep Tayyip Erdogan Stadium", "w20889": "Estadio Olímpico Patria", "w20890": "Estadio IV Centenário", "w20906": "Q2 Stadium", "w20983": "Reale Arena", "w20996": "Stadion Schützenwiese", "w21": "José Amalfitani", "w21300": "Bank of America Stadium", "w21313": "Estadio Ameliano Villeta", "w21314": "Union Tarma Stadium", "w21361": "Sanga Stadium by Kyocera", "w21379": "Estadio Félix Capriles", "w21581": "Estádio Municipal de Rio Maior", "w216": "Estadio Jalisco", "w21610": "Estádio José Gomes", "w21613": "Complexo Desportivo FC Alverca", "w218": "Estadio Olímpico Universitario", "w21812": "Energizer Park", "w21819": "Estadio Inca Garcilaso de la Vega", "w21827": "Al Majma'a Sport City Stadium", "w21829": "Prince Mohammed Bin Fahd Stadium", "w21843": "Estadio Reina del Cisne", "w21846": "Merkur Arena", "w21850": "Estadio José Pachencho Romero", "w219": "Estadio Akron", "w21964": "Al-Hazm Club Stadium", "w21965": "Prince Faisal bin Fahd Stadium", "w21969": "Dimotiko Gipedo Neapolis Nikaias", "w220": "Estadio BBVA", "w22022": "Prince Mohammed Bin Fahd Stadium", "w22028": "Al-Hazm Club Stadium", "w22137": "Estadio Dr. Carlos Villegas", "w22167": "Machida Gion Stadium", "w22168": "Estadio Los Chankas", "w22174": "Estadio Jesús Bermúdez", "w222": "Estadio Corregidora", "w223": "Estadio Nemesio Díez Riega", "w2250": "Estádio José Alvalade", "w22517": "Estadio Ricardo Gregor", "w22522": "City Light Stadium", "w22523": "Estadio Jesús Bermúdez", "w22529": "Snapdragon Stadium", "w22534": "Complejo Deportivo Juan Pablo II", "w227": "Estadio Ciudad de los Deportes", "w2276": "King Abdullah Sports City", "w228": "Estadio León", "w229": "Estadio Victoria", "w231": "Estadio Cuauhtémoc", "w232": "Estadio Universitario", "w233": "Estadio Olímpico Universitario", "w234": "Estadio Hidalgo", "w235": "Florencio Solá", "w236": "República de Mataderos", "w239": "Stadio Olimpico Grande Torino", "w2428": "HDI Arena", "w243": "Ramón Sánchez Pizjuán Stadium", "w244": "Estadio La Cartuja", "w245": "Heliodoro Rodríguez López", "w250": "The SMISA Stadium", "w2502": "Allianz Riviera", "w2506": "SchücoArena", "w254": "Falkirk Stadium", "w256": "Celtic Park", "w2565": "MAC³PARK Stadion", "w2566": "Stadion Woudestein", "w257": "Ibrox Stadium", "w2572": "Giuseppe Sinigaglia", "w2573": "Alberto Braglia", "w2574": "Stadio Carlo Castellani - Computer Gross Arena", "w258": "Easter Road", "w260": "The BBSP Stadium", "w261": "The Scot Foam Stadium at Dens Park", "w262": "Tynecastle Park", "w263": "Pittodrie Stadium", "w264": "Tannadice Park", "w266": "Fir Park", "w2668": "Estadio George Capwell Banco del Austro", "w267": "McDiarmid Park", "w2670": "Estadio Tigo La Huerta", "w2671": "Estadio ueno La Nueva Olla", "w2672": "Deportivo Cali", "w2673": "Estadio Alberto Gallardo", "w2675": "Estadio ueno Defensores del Chaco", "w268": "BORUSSIA-PARK", "w2680": "Estadio Alejandro Villanueva", "w2681": "Estadio Hernando Siles", "w2682": "Estadio Real Santa Cruz", "w2683": "Estadio Campeón del Siglo", "w2684": "Gran Parque Central", "w2685": "Estadio Monumental de Lima", "w2686": "Estadio Banco Pichincha", "w2687": "Estadio Hernando Siles", "w2688": "Estadio Monumental David Arellano", "w269": "Max-Morlock-Stadion", "w2690": "Atanasio Girardot", "w2722": "Stadion Wankdorf", "w273": "Stade du Moustoir - Yves Allainmat", "w2734": "Stadio Luigi Ferraris", "w2737": "Carlos Belmonte", "w274": "Stade de la Mosson", "w2741": "Estadio Centenario Ciudad de Quilmes", "w2790": "Red Bull Arena Salzburg", "w2919": "Palogrande", "w2922": "Estadio Coliseum", "w2923": "Stadio Renzo Barbera", "w2925": "Unipol Domus", "w2950": "MEWA ARENA", "w2975": "Monumental Presidente Perón", "w2994": "Estádio Municipal de Braga", "w3": "Diego Armando Maradona", "w3019": "Stadion Letzigrund", "w3024": "Stockhorn Arena", "w3067": "Eintracht-Stadion", "w3070": "Sportpark Ronhof - Thomas Sommer", "w3076": "Stade de Tourbillon", "w3101": "Right to Dream Park", "w3132": "Cepheus Park Randers", "w3153": "Viborg Stadion", "w3171": "Stade Gabriel-Montpied", "w318": "Swansea.com Stadium", "w3236": "Stade Océane", "w3243": "Stade Auguste Delaune", "w3257": "Stadio Nicola Ceravolo", "w3263": "Stadio Luigi Ferraris", "w3266": "Stade Francis Le Basser", "w3267": "Stade Marcel-Picot", "w331": "American Express Stadium", "w333": "Ashton Gate", "w3337": "Estadio Dino Manuzzi", "w334": "MATRADE Loftus Road", "w336": "bet365 Stadium", "w337": "Gtech Community Stadium", "w3372": "Estadio Inca Garcilaso de la Vega", "w3384": "Tokyo Stadium", "w3385": "Saitama Stadium 2002", "w3393": "Tokyo Stadium", "w347": "Cardiff City Stadium", "w3472": "Estádio da Madeira", "w349": "Vitality Stadium", "w352": "STōK Cae Ras", "w357": "Elland Road", "w359": "Emirates Stadium", "w360": "Old Trafford", "w361": "St. James' Park", "w3610": "Jan Breydel Stadium", "w3611": "Ghelamco Arena", "w3616": "Stade du Pays de Charleroi", "w362": "Villa Park", "w363": "Stamford Bridge", "w364": "Anfield", "w365": "Ewood Park", "w366": "Stadium of Light", "w367": "Tottenham Hotspur Stadium", "w368": "Hill Dickinson Stadium", "w369": "Riverside Stadium", "w3696": "Estádio Comendador Joaquim de Almeida Freitas", "w3699": "Estádio Cidade de Barcelos", "w370": "Craven Cottage", "w3706": "De Adelaarshorst", "w372": "The Valley", "w373": "Portman Road", "w3735": "711 Stadion", "w374": "Pride Park", "w3746": "Merkur Arena", "w3747": "Nuevo Estadio de Los Cármenes", "w3751": "Estadio Martínez Valero", "w3752": "Ipurua", "w3759": "Innviertel Arena", "w376": "St. Mary's Stadium", "w3788": "Estadio El Molinón-Enrique Castro \"Quini\"", "w379": "Turf Moor", "w381": "Carrow Road", "w3812": "Merck-Stadion am Böllenfalltor", "w382": "Etihad Stadium", "w3822": "Estádio do Rio Ave", "w383": "The Hawthorns", "w384": "Selhurst Park", "w3841": "WWK Arena", "w3842": "Nuevo Mirandilla", "w385": "Fratton Park", "w391": "The Den", "w392": "St. Andrew's Stadium", "w393": "The City Ground", "w394": "Deepdale", "w395": "Vicarage Road", "w3952": "Euganeo", "w3956": "Arena Garibaldi Romeo Anconetani", "w3975": "Romeo Menti di Castellammare", "w398": "Bramall Lane", "w3988": "Dei Marmi", "w3991": "Stadio Danilo Martelli", "w3997": "Mapei Stadium", "w4": "El Gigante de Alberdi", "w4007": "U-Power Stadium", "w4050": "Giovanni Zini", "w4055": "Partenio", "w4129": "Estadio Sausalito", "w4133": "Estadio El Cobre", "w4134": "Estadio Huachipato-CAP Acero", "w4137": "Estadio La Portada", "w4138": "Estadio Municipal de La Florida", "w4139": "Estadio Nacional Julio Martínez Prádanos", "w432": "RAMS Park", "w435": "Georgios Karaiskakis Stadium", "w436": "Şükrü Saracoğlu Stadium", "w437": "Estádio do Dragão", "w4405": "Cashpoint-Arena", "w441": "Lotto Park", "w4411": "Raiffeisen Arena (Linz)", "w4422": "Estadio Municipal de La Cisterna", "w443": "Apostolos Nikolaidis", "w4438": "Nou Estadi Castalia", "w4471": "BBBank Wildpark", "w4691": "Elindus Arena", "w4771": "America First Field", "w4811": "Estadio Olímpico de la UCV", "w4812": "Banco del Austro Alejandro Serrano Aguil", "w4815": "Metropolitano Roberto Meléndez", "w4816": "Rodrigo Paz Delgado", "w4817": "Jardines Del Hipódromo", "w4818": "Estadio Pueblo Nuevo", "w492": "Stadion Letzigrund", "w4928": "Metropolitano de Techo", "w5": "Alberto José Armando (La Bombonera)", "w519": "Allianz Stadion", "w5263": "23 de Agosto", "w5264": "Atanasio Girardot", "w5267": "Estadio Campeones del '36", "w5276": "Levadia Municipal Stadium", "w5309": "Estádio D. Afonso Henriques", "w5404": "Estadio Alfonso Murube", "w5480": "La Independencia", "w5484": "Nemesio Camacho (El Campin)", "w5485": "Departamental Libertad", "w5486": "Hernán Ramirez Villegas", "w5488": "Nemesio Camacho (El Campin)", "w5489": "Manuel Murillo Toro", "w5490": "Estadio Luis Tróccoli", "w5501": "Parque Alfredo Víctor Viera", "w557": "Kybunpark", "w5570": "Estadio Miguel Grau del Callao", "w5579": "King Power at Den Dreef Stadion", "w5583": "Estadio Luis Alberto Salinas Tanasio", "w5584": "Estadio Arsenio Erico", "w559": "Stade Maurice Dufrasne", "w570": "Jan Breydel Stadium", "w572": "MCH Arena", "w575": "Brondby Stadion", "w5786": "Guldensporenstadion", "w5807": "Stade Joseph Marien", "w598": "Stadion An der Alten Försterei", "w6": "Chacarita Juniors", "w6017": "Estadio Cooprogreso Gonzalo Pozo Ripalda", "w6037": "Estadio Misael Delgado", "w6041": "Estadio Monumental de Maturín", "w6046": "Estadio Félix Capriles", "w6047": "Estadio Gilberto Parada", "w605": "Toumba Stadium", "w606": "Het Kuipje", "w607": "JYSK Park", "w6072": "Jorge Silva Valenzuela", "w6077": "Shell Energy Stadium", "w6097": "Estadio Río Parapití", "w6137": "Estadio Américo Montanini", "w6762": "Estadio José Antonio Páez", "w6763": "Estadio Agustín Tovar", "w6790": "Peristeri Stadium", "w6832": "Power Horse Stadium", "w6851": "Stade Jean Bouin", "w6866": "Parque Abraham Paladino", "w6870": "Recep Tayyip Erdogan Stadium", "w6907": "Profertil Arena", "w6994": "Stade des Alpes", "w6997": "Stade Francis-Le Blé", "w7": "Brigadier Gral. Estanislao López", "w7017": "Rudolf Harbig Stadium", "w7102": "Suita City Football Stadium", "w7104": "IAI Stadium Nihondaira", "w7107": "Best Denki Stadium", "w7108": "Toyota Stadium (Japan)", "w7109": "Yodoko Sakura Stadium", "w7112": "Uvance Todoroki Stadium by Fujitsu", "w7114": "Edion Peace Wing Hiroshima", "w7115": "Kashima Soccer Stadium", "w7116": "Nissan Stadium", "w7312": "Estadio Monumental de la UNSA", "w7318": "BMO Field", "w7320": "Estadio Municipal Nuevo Pepico Amat", "w7385": "Estadio La Arboleda", "w7427": "Estadio Municipal Nelson Oyarzún Arenas", "w7445": "Metropolitano de Techo", "w7466": "Estadio Martín Torres", "w7476": "Sankyo Frontier Kashiwa Stadium", "w7477": "Kobe Wing Stadium", "w7640": "Swissporarena", "w7648": "Medas Konya Büyüksehir Stadyumu", "w7656": "Estadio Caykur Didi", "w7672": "Stadio di Cornaredo", "w7719": "Stade Paul-Lignon", "w7732": "Stade Marcel-Tribut", "w7764": "Ciudad de Vicente López", "w7767": "Monumental de Victoria (José Dellagiovanna)", "w7845": "Ing. Hilario Sánchez", "w7853": "Vejlby Stadion", "w7860": "Lyngby Stadion", "w7868": "Stade Raymond Kopa", "w7869": "Stade de la Libération", "w7879": "AFAS Stadion", "w7884": "Holstein-Stadion", "w789": "Göztepe Gürsel Aksel Stadi", "w7911": "PreZero Arena", "w7914": "Basaksehir Fatih Terim Stadium", "w7915": "Estadio Bello Horizonte - Rey Pele", "w793": "Al-Shabab Club Stadium", "w8": "Estadio Jorge Luis Hirschi", "w8109": "Pascual Guerrero", "w8118": "Sydbank Park", "w817": "Al-Awwal Park", "w8186": "Francisco Sánchez Rumoroso", "w83": "Spotify Camp Nou", "w8346": "King Abdullah Sports City", "w8354": "Theodoros Kolokotronis Stadium", "w8363": "Al Ettifaq Club Stadium", "w8416": "Estadio Municipal Parque Artigas", "w8447": "Estadio Municipal Nuevo El Arcángel", "w85": "Balaidos", "w86": "Santiago Bernabéu", "w88": "RCDE Stadium", "w885": "Claro Arena", "w887": "OPAP Arena", "w89": "Reale Arena", "w8950": "Norberto Tomaghello", "w9": "Juan Carmelo Zerillo (El Bosque)", "w9078": "Kirbiyik Holding Stadyumu", "w909": "Parken Stadium", "w92": "Carlos Tartiere", "w9283": "Estadio Olímpico Atahualpa", "w929": "Kingdom Arena", "w9292": "Estadio Universidad Indoamérica Bellavista", "w93": "San Mamés", "w936": "Daio Wasabi Stayen Stadium", "w938": "Cegeka Arena", "w94": "Mestalla Stadium", "w9497": "Estadio Gilberto Parada", "w95": "Estadio José Zorrilla", "w96": "Mendizorrotza", "w97": "El Sadar", "w9720": "Stade Saputo", "w9723": "Providence Park", "w9726": "Lumen Field", "w9727": "BC Place", "w9739": "José María Minella", "w9740": "Fragata Presidente Sarmiento", "w9743": "Arquitecto Ricardo Etcheverry", "w9744": "Bautista Gargantini", "w9747": "Nuevo Monumental", "w9761": "Armando Maestre Pavajeau", "w9762": "Alberto Grisales", "w9785": "Monumental Presidente José Fierro", "w9786": "Islas Malvinas", "w98": "Estadio Gran Canaria", "w989": "St. Jakob-Park", "w9902": "Estadio Antonio Ubilla", "w9903": "Parque Osvaldo Roberto", "w995": "Yildiz Entegre Kocaeli Stadyumu", "w996": "Eryaman Stadium", "w997": "Papara Park", "w9999": "Campeones Olímpicos"};
 // ---------- Mando de campo, estádio, público e renda estimada (todos os modos) ----------
@@ -6204,7 +6323,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "220745897629212";
+const APP_VER = "46705967236828";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {

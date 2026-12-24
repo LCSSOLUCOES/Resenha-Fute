@@ -573,6 +573,13 @@ function playFixture(st, fx, m) {
   [fx.h, fx.a].forEach(cid => { const i = mgrIdx(st, cid); if (i >= 0) withMgr(st, i, () => userAfterGame(st, fx, m)); });
   return res;
 }
+// números da carreira: jogos, vitórias, empates, derrotas, gols; e por temporada
+function careerCount(st, gf, ga) {
+  const C = st.cst = st.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, since: st.season, seasons: {}, nt: [] };
+  const S = C.seasons[st.season] = C.seasons[st.season] || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, club: st.userClub };
+  for (const X of [C, S]) { X.j++; X.gp += gf; X.gc += ga; if (gf > ga) X.v++; else if (gf < ga) X.d++; else X.e++; }
+  if (!C.bigWin || gf - ga > C.bigWin.d) C.bigWin = { d: gf - ga, txt: `${gf} × ${ga}`, season: st.season };
+}
 function userAfterGame(st, fx, m) {
   {
     const me = st.userClub, gf = fx.h === me ? m.hg : m.ag, ga = fx.h === me ? m.ag : m.hg, opp = st.clubs[fx.h === me ? fx.a : fx.h].name;
@@ -580,6 +587,7 @@ function userAfterGame(st, fx, m) {
     if (fx.kind === "K" && fx.decisive) tail = (m.winner === me ? "classificado!" : "eliminado.") + (m.pen ? ` (pênaltis ${fx.h === me ? m.pen[0] : m.pen[1]}-${fx.h === me ? m.pen[1] : m.pen[0]})` : "");
     st.roundNews.push(`${fxLabel(st, fx)}: ${st.clubs[me].name} ${gf} × ${ga} ${opp} — ${tail}`);
     (st.roundResults = st.roundResults || []).push(m.winner === me ? "V" : m.winner ? "D" : "E");
+    careerCount(st, gf, ga);
     if (fx.kind === "L") boardAfter(st, m.winner === me ? 4 : m.winner ? -3 : 1);
     else if (fx.decisive) boardAfter(st, m.winner === me ? 3 : -5);
   }
@@ -839,7 +847,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1093,6 +1101,7 @@ function ntChampion(st, T) {
   const name = ntKeyName(T.key);
   st.ntc.hist.push({ season: st.season, key: T.key, champion: T.champion, vice: T.vice });
   const N = st.nt[T.champion]; N.titles[T.key] = (N.titles[T.key] || 0) + 1;
+  { const H = humanNT(st, T.champion); if (H) { H.cst = H.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, since: st.season, seasons: {}, nt: [] }; (H.cst.nt = H.cst.nt || []).push({ season: st.season, name: `${name} (${NT_NAME[T.champion]})` }); } }
   forEachMgr(st, () => { st.news.unshift(`🏆 ${NT_NAME[T.champion]} é campeã da ${name} ${st.season}!`); });
 }
 // ---------- começo de cada temporada ----------

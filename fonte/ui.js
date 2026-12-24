@@ -185,12 +185,26 @@ function startGame() {
 }
 
 // ---------- Estrutura ----------
-const TABS = [["inicio", "Início"], ["elenco", "Elenco"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
+const TABS = [["inicio", "Início"], ["carreira", "Minha carreira"], ["elenco", "Elenco"], ["time", "Meu time"], ["tabela", "Classificação"], ["mercado", "Mercado"], ["clubes", "Ligas/Clubes"], ["selecoes", "Seleções"], ["historico", "Histórico"], ["salvar", "Salvar e config."]];
 $("hgear").onclick = () => { tab = "salvar"; render(); setTimeout(() => $("cfgcard") && $("cfgcard").scrollIntoView({ block: "start" }), 0); };
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (b) { tab = b.dataset.t; ui.sel = null; render(); window.scrollTo(0, 0); } };
 const setHH = () => { const h = document.querySelector("header.top"); if (h && h.offsetHeight) document.documentElement.style.setProperty("--hh", h.offsetHeight + "px"); };
 addEventListener("resize", setHH);
 function nextComp() { const pf = pendingUserFixtures(st)[0]; return pf ? compOf(pf.key) : compOf(club(st.userClub).div); }
+function enhancePickers() {
+  if (!matchMedia("(max-width:900px)").matches) return;
+  document.querySelectorAll("#view [data-pick]").forEach(box => {
+    if (box.querySelector(":scope > .pickl")) return;
+    const btns = [...box.querySelectorAll(":scope > button")]; if (btns.length < 2) return;
+    const lab = document.createElement("label"); lab.className = "pickl"; lab.innerHTML = `<small>${box.dataset.pick}</small>`;
+    const sel = document.createElement("select");
+    btns.forEach((b, i) => { const o = document.createElement("option"); o.value = i; o.textContent = b.textContent.trim(); if (b.classList.contains("on") || b.classList.contains("gold")) o.selected = true; sel.appendChild(o); });
+    sel.onchange = () => btns[+sel.value].click();
+    lab.appendChild(sel); box.insertBefore(lab, btns[0]); box.classList.add("picked");
+    const cs = box.querySelector(":scope > select:not(.pk)"); if (cs && !cs.closest(".pickl")) { const l2 = document.createElement("label"); l2.className = "pickl"; l2.innerHTML = "<small>País</small>"; box.insertBefore(l2, cs); l2.appendChild(cs); }
+  });
+}
+new MutationObserver(() => requestAnimationFrame(enhancePickers)).observe($("view"), { childList: true, subtree: true });
 function render() {
   const c = club(st.userClub); $("view").onclick = null;
   if (!live) loadCards(st, [st.userClub], nextComp());
@@ -200,7 +214,7 @@ function render() {
   $("tabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   { const on = $("tabs").querySelector(".on"), T = $("tabs"); if (on && T.scrollWidth > T.clientWidth) T.scrollLeft = Math.max(0, on.offsetLeft - (T.clientWidth - on.offsetWidth) / 2); }
   setHH();
-  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel })[tab]();
+  ({ inicio: vInicio, elenco: vElenco, tabela: vCamp, copa: vCopa, rodada: vRodada, artilharia: vArt, mercado: vMercado, time: vClubes, clubes: vClubesList, historico: vHist, salvar: vSalvar, selecoes: vSel, carreira: vCarreira })[tab]();
   if (ON) { updateNetHeader(); if (tab === "inicio") onlineHome(); }
   if (ON && ON.busy) return; // online: avisos só depois de assistir à rodada
   if (st.pendingJobs && !isPresidente(st)) showJobs(true);
@@ -1218,7 +1232,7 @@ function vCamp() {
   if (ui.comp === "SUP" && !CT) subs.splice(1, 1);
   const RGC = ui.comp === "EST" || ui.comp === "REG" || ui.comp === "CWC" || String(ui.comp).startsWith("NC_");
   if (!RGC && !subs.some(([k]) => k === ui.sub)) ui.sub = "tabela";
-  $("view").innerHTML = `<div class="camphead"><div class="comps">${countrySelect("campcc", ui.country, true)}${comps.map(([k, l]) => `<button class="${k === ui.comp ? "on" : ""}" data-comp="${k}">${l}</button>`).join("")}</div>
+  $("view").innerHTML = `<div class="camphead"><div class="comps" data-pick="Campeonato">${countrySelect("campcc", ui.country, true)}${comps.map(([k, l]) => `<button class="${k === ui.comp ? "on" : ""}" data-comp="${k}">${l}</button>`).join("")}</div>
     <div class="subs">${subs.map(([k, l]) => `<button class="${k === ui.sub ? "on" : ""}" data-sub="${k}">${l}</button>`).join("")}</div>${cupNote}</div><div id="hub"></div>`;
   $("view").querySelectorAll("[data-comp]").forEach(b => b.onclick = () => { ui.comp = b.dataset.comp; ui.tGroup = null; ui.tView = "1"; ui.rRound = null; vCamp(); });
   $("campcc").onchange = e => { ui.country = e.target.value; ui.comp = null; ui.tGroup = null; ui.tView = "1"; ui.rRound = null; vCamp(); };
@@ -1425,13 +1439,13 @@ function vMercado() {
   $("view").innerHTML = `<div class="card"><div class="h">Mercado de transferências</div>${isTecnico(st) ? `<p class="winbar open">📋 Verba da diretoria para contratações: <b>${money(st.tBudget || 0)}</b> (metade do que você vender volta para a verba)</p>` : ""}
     <p class="winbar ${W.open ? "open" : "closed"}">${W.open ? "🟢" : "🔴"} ${esc(W.txt)}. ${W.open ? "Pode comprar e pegar emprestado de outros clubes." : "Fora da janela, só dá para contratar jogadores sem clube, dar lance em leilão e assinar pré-contrato com quem está no último ano."}</p>
     ${auRows ? `<div class="subh">🔨 Leilão de jogadores livres <span class="mute">(o maior lance de luvas leva; os clubes também dão lances a cada rodada)</span></div><div class="scroll"><table><thead><tr><th>Pos</th><th>Nome</th><th>Força</th><th class="n">Maior lance</th><th class="n">Termina</th><th></th></tr></thead><tbody>${auRows}</tbody></table></div>` : ""}
-    <div class="row" style="margin-bottom:10px">${divSelect("mdiv", ui.mDiv, `<option value="L" ${freeMode ? "selected" : ""}>Sem clube (${st.free.length})</option>`)}
+    <div class="row mfil" style="margin-bottom:10px">${divSelect("mdiv", ui.mDiv, `<option value="L" ${freeMode ? "selected" : ""}>Sem clube (${st.free.length})</option>`)}
       <select id="mpos"><option value="">Todas as posições</option>${POS_ORDER.map(k => `<option value="${k}" ${k === ui.mPos ? "selected" : ""}>${POS_LONG[k]}</option>`).join("")}</select>
       <input id="mq" placeholder="Buscar nome" value="${esc(ui.mQ)}" style="width:170px">
       <input id="mmax" inputmode="decimal" placeholder="Preço máx. (R$ mi)" value="${esc(ui.mMax)}" style="width:170px">
       <span class="mute">Seu caixa: <b>${money(c.money)}</b></span></div>
-    <div class="scroll"><table><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th class="n">Idade</th><th>Força</th><th class="n">${freeMode ? "Luvas" : "Preço"}</th><th class="n">Salário/mês</th><th></th></tr></thead><tbody>
-    ${list.map(p => `<tr><td>${posTag(p.p)}</td><td>${esc(p.n)}<br><small class="mute">${(p.tr || []).join(", ")}</small></td><td>${p.club ? `<span class="row clk" data-club="${p.club}" style="gap:6px;flex-wrap:nowrap">${badge(club(p.club), 20)}${esc(club(p.club).short)}</span>` : '<span class="mute">Livre</span>'}</td><td class="n">${p.a}</td><td><span class="fbar"><b style="width:${(p.f - 30) / 65 * 100}%"></b></span>${p.f}</td><td class="n">${money(price(p))}</td><td class="n">${money(p.sal)}</td><td><button data-buy="${p.id}" style="min-height:36px" ${p.club && !W.open ? `disabled title="${esc(W.txt)}"` : ""}>${p.club ? "Negociar" : "Contratar"}</button>${canPre(st, p) ? `<button class="sm ghost" data-pre="${p.id}" title="Último ano de contrato: chega de graça no fim da temporada" style="min-height:36px">Pré-contrato</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mute">${freeMode ? "Nenhum jogador sem clube no momento. Eles aparecem no fim de cada temporada." : "Nenhum jogador com esses filtros."}</td></tr>`}
+    <div class="scroll"><table class="mkt"><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th class="n">Idade</th><th>Força</th><th class="n">${freeMode ? "Luvas" : "Preço"}</th><th class="n">Salário/mês</th><th></th></tr></thead><tbody>
+    ${list.map(p => `<tr><td>${posTag(p.p)}</td><td>${esc(p.n)}<br><small class="mute">${(p.tr || []).join(", ")}</small></td><td>${p.club ? `<span class="row clk" data-club="${p.club}" style="gap:6px;flex-wrap:nowrap">${badge(club(p.club), 20)}${esc(club(p.club).short)}</span>` : '<span class="mute">Livre</span>'}</td><td class="n" data-l="anos">${p.a}</td><td class="mf"><span class="fbar"><b style="width:${(p.f - 30) / 65 * 100}%"></b></span>${p.f}</td><td class="n" data-l="${freeMode ? "luvas" : "preço"}">${money(price(p))}</td><td class="n" data-l="salário">${money(p.sal)}</td><td class="mb"><button data-buy="${p.id}" style="min-height:36px" ${p.club && !W.open ? `disabled title="${esc(W.txt)}"` : ""}>${p.club ? "Negociar" : "Contratar"}</button>${canPre(st, p) ? `<button class="sm ghost" data-pre="${p.id}" title="Último ano de contrato: chega de graça no fim da temporada" style="min-height:36px">Pré-contrato</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="mute">${freeMode ? "Nenhum jogador sem clube no momento. Eles aparecem no fim de cada temporada." : "Nenhum jogador com esses filtros."}</td></tr>`}
     </tbody></table></div><p class="mute">Mostrando até 60 jogadores, do mais forte ao mais fraco.</p></div>`;
   $("mdiv").onchange = e => { ui.mDiv = e.target.value; vMercado(); };
   $("mpos").onchange = e => { ui.mPos = e.target.value; vMercado(); };
@@ -2069,8 +2083,8 @@ function vClubes() {
     <div class="card"><div class="h">Elenco em números</div>
       <div class="tiles"><div><small>Jogadores</small><b>${pros.length}</b><span class="mute">${pros.length - real.length} a definir</span></div><div><small>Idade média</small><b>${avg(real, p => p.a).toFixed(1)}</b></div><div><small>Força média</small><b>${avg(real, p => p.f).toFixed(0)}</b></div><div><small>Valor do elenco</small><b>${money(value)}</b></div></div>
       <div class="posbars">${byPos.map(([k, n]) => `<div>${posTag(k)}<span class="pb"><i style="width:${Math.min(100, n / 8 * 100)}%"></i></span><b>${n}</b></div>`).join("")}</div>
-      <div class="lists"><div><small class="mute">Destaques</small>${top.map(p => `<div class="li">${posTag(p.p)} ${esc(p.n)} <b>${p.f}</b></div>`).join("")}</div>
-      <div><small class="mute">Artilheiro</small><div class="li">${scorer && (scorer.g + scorer.gc) ? `${esc(scorer.n)} <b>${scorer.g + scorer.gc} gols</b>` : "—"}</div>
+      <div class="lists"><div><small class="mute">Destaques</small>${top.map(p => `<div class="li">${posTag(p.p)} ${esc(gameName(p.n))} <b>${p.f}</b></div>`).join("")}</div>
+      <div><small class="mute">Artilheiro</small><div class="li">${scorer && (scorer.g + scorer.gc) ? `${esc(gameName(scorer.n))} <b>${scorer.g + scorer.gc} gols</b>` : "—"}</div>
         <small class="mute">Contratos acabando em ${st.season}</small><div class="li">${expiring.length ? expiring.map(p => esc(p.n)).join(", ") : "nenhum"}</div>
         <small class="mute">Desfalques</small><div class="li">${injured.length ? injured.map(p => esc(p.n) + (p.inj ? ` (lesão ${p.inj})` : " (suspenso)")).join(", ") : "nenhum"}</div></div></div>
     </div>
@@ -2175,8 +2189,8 @@ function vClubesList() {
   const d = lgs.includes(ui.clDiv) ? ui.clDiv : lgs.includes(club(st.userClub).div) ? club(st.userClub).div : lgs[0];
   const ids = [...st.divisions[d]].sort((a, b) => club(a).name.localeCompare(club(b).name));
   $("view").innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="h" style="margin:0">Ligas e clubes</div>
-      <div class="row">${countrySelect("clcc", cc)}<div class="comps" style="margin:0">${lgs.map(k => `<button class="${k === d ? "on" : ""}" data-cld="${k}">${esc(DIV_NAME[k])}</button>`).join("")}</div></div></div>
-    <p class="mute" style="margin-top:0">Escolha um clube para ver o plantel, a base e fazer propostas de compra ou empréstimo.</p>
+      <div class="row">${countrySelect("clcc", cc)}<div class="comps" data-pick="Divisão" style="margin:0">${lgs.map(k => `<button class="${k === d ? "on" : ""}" data-cld="${k}">${esc(DIV_NAME[k])}</button>`).join("")}</div></div></div>
+    <p class="mute hidem" style="margin-top:0">Escolha um clube para ver o plantel, a base e fazer propostas de compra ou empréstimo.</p>
     <div class="clgrid">${ids.map(id => { const c = club(id), real = proIds(st, id).filter(p => !st.players[p].v).length;
       return `<button class="clbtn ${id === st.userClub ? "mine" : ""}" data-club="${id}">${badge(c, 34)}<span><b>${esc(c.name)}</b><small>${esc(c.uf)} · ${real ? real + " jogadores" : "elenco a definir"}</small></span></button>`; }).join("")}</div></div>`;
   $("clcc").onchange = e => { ui.clCountry = e.target.value; ui.clDiv = null; vClubesList(); };

@@ -57,7 +57,7 @@ function vSel() {
         <div class="ntgroups">${T.groups.map((g, i) => `<div><div class="subh">Grupo ${"ABCDEFGHIJKL"[i]}</div>${tableHTML(g, T.res.filter(r => g.includes(r.h)), qset ? (j => "") : null)}</div>`).join("")}</div>`;
     }
   }
-  $("view").innerHTML = mine + `<div class="card"><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${chips.map(([k, l]) => `<button class="${ui.ntv === k ? "gold" : "ghost"} sm" data-ntv="${k}">${esc(l)}</button>`).join("")}</div>${body}</div>`;
+  $("view").innerHTML = mine + `<div class="card"><div class="row" data-pick="Competição" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${chips.map(([k, l]) => `<button class="${ui.ntv === k ? "gold" : "ghost"} sm" data-ntv="${k}">${esc(l)}</button>`).join("")}</div>${body}</div>`;
   $("view").onclick = e => {
     const v = e.target.closest("[data-ntv]"); if (v) { ui.ntv = v.dataset.ntv; return vSel(); }
     const n = e.target.closest("[data-nt]"); if (n) return ntSquadModal(n.dataset.nt);

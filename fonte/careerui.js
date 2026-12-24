@@ -132,3 +132,64 @@ function careerBind() {
     confirmBox(isPresidente(st) ? `Renunciar à presidência do ${club(st.userClub).name}? A carreira de presidente termina aqui. Não dá para desfazer.` : `Pedir demissão do ${club(st.userClub).name}? Você sai agora e escolhe um dos clubes que te quiserem. Não dá para voltar atrás.`,
       () => { const r = resign(st); toast(r.msg); save(true); render(); }); });
 }
+
+// ---------- Minha carreira: avaliações, números, títulos, prêmios e trajetória ----------
+function careerTitles() {
+  const out = [], H = st.history || [];
+  H.forEach((x, i) => {
+    const u = x.user, add = (t, ic = "🏆") => out.push({ season: x.season, club: u, t, ic });
+    ["A", "B", "C", "D"].forEach(k => { if (x[k] === u) add("Campeão da " + divFull(k)); });
+    if (x.cup === u) add("Copa do Brasil"); if (x.sup === u) add("Supercopa Rei");
+    Object.entries(x.w || {}).forEach(([k, id]) => { if (id === u) add(DIV_NAME[k] || k); });
+    Object.entries(x.ct || {}).forEach(([k, id]) => { if (id === u) { const L = (CONT_LIST.find(([kk]) => kk === k) || [])[1] || k; add(L, "🌎"); } });
+    Object.entries(x.rg || {}).forEach(([k, id]) => { if (id === u) add((x.rgn && x.rgn[k]) || k, "🥇"); });
+    const nxt = H[i + 1], nd = nxt ? nxt.div : (u === st.userClub ? club(st.userClub).div : null);
+    if (nd && x.div && nd < x.div && (!nxt || nxt.user === u)) out.push({ season: x.season, club: u, t: `Acesso para a ${divFull(nd)}`, ic: "⬆️", acc: true });
+  });
+  ((st.cst && st.cst.nt) || []).forEach(n => out.push({ season: n.season, club: null, t: n.name, ic: "🌍" }));
+  return out;
+}
+function careerAwards(T) {
+  const A = [];
+  T.filter(t => !t.acc && /^Campeão da Série/.test(t.t)).forEach(t => A.push({ season: t.season, t: `Técnico do ano · ${t.t.replace("Campeão da ", "")}`, ic: "🎖️" }));
+  T.filter(t => t.acc).forEach(t => A.push({ season: t.season, t: `Prêmio de campanha de acesso`, ic: "🎖️" }));
+  const byS = {}; T.filter(t => !t.acc).forEach(t => byS[t.season] = (byS[t.season] || 0) + 1);
+  Object.entries(byS).filter(([, n]) => n >= 2).forEach(([s, n]) => A.push({ season: +s, t: `Temporada de ${n} títulos`, ic: "✨" }));
+  const C = st.cst; if (C && C.seasons) Object.entries(C.seasons).forEach(([s, S]) => { if (S.j >= 10 && S.d === 0) A.push({ season: +s, t: "Campanha invicta na temporada", ic: "🛡️" }); });
+  return A.sort((a, b) => b.season - a.season);
+}
+function pressScore() {
+  const R = (st.roundResults || []).slice(-8), pts = R.length ? R.reduce((s, r) => s + (r === "V" ? 3 : r === "E" ? 1 : 0), 0) / (R.length * 3) * 100 : 50;
+  const exp = st.expected || 10, pos = st.round >= 3 ? (userPos(st) || exp) : exp;
+  return Math.max(0, Math.min(100, Math.round(45 + (pts - 50) * 0.6 + (exp - pos) * 3)));
+}
+function vCarreira() {
+  const c = club(st.userClub), P = isPresidente(st), mode = st.mode && CAREER_INFO[st.mode] ? CAREER_INFO[st.mode] : { ic: "📋", t: "Técnico" };
+  const C = st.cst || { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, seasons: {} }, apr = C.j ? Math.round((C.v * 3 + C.e) / (C.j * 3) * 100) : 0;
+  const mood = st.mood || { torcida: 60, elenco: 60 }, press = pressScore(), elen = Math.round(mood.elenco);
+  const T = careerTitles(), titles = T.filter(t => !t.acc), A = careerAwards(T);
+  const seasons = (st.history || []).length + 1, firstSeason = (st.history && st.history[0] && st.history[0].season) || st.season;
+  const say = (v, good, mid, bad) => v >= 65 ? good : v >= 40 ? mid : bad;
+  const ev = [
+    [P ? "Conselho" : "Diretoria", st.board.conf, say(st.board.conf, "Confia no seu trabalho e banca o projeto.", "Está satisfeita, mas cobra resultados.", "Perdeu a paciência: o cargo está em risco.")],
+    ["Torcida", mood.torcida, say(mood.torcida, "Canta o seu nome na arquibancada.", "Apoia, mas desconfia de alguns jogos.", "Protesta e pede mudanças.")],
+    ["Elenco", elen, say(elen, "O grupo está fechado com você.", "Ambiente normal, alguns insatisfeitos.", "Vestiário rachado, jogadores reclamando.")],
+    ["Imprensa", press, say(press, "Elogia o time e a sua campanha.", "Divide opiniões sobre o seu trabalho.", "Critica as escolhas e a campanha.")]
+  ];
+  const overall = Math.round(ev.reduce((s, e) => s + e[1], 0) / ev.length);
+  const yr = Object.entries(C.seasons || {}).sort((a, b) => b[0] - a[0]);
+  const hist = (st.history || []).slice().reverse();
+  $("view").innerHTML = `<div class="crhead card"><div class="row" style="gap:12px;flex-wrap:nowrap">${badge(c, 54)}<div style="min-width:0"><div class="crname">${esc(st.coach)}</div>
+      <div class="mute">${mode.ic} ${esc(P ? "Presidente" : mode.t === "Meu clube" ? "Dono e técnico" : "Técnico")} do ${esc(c.name)} · ${seasons}ª temporada na carreira (desde ${firstSeason})${st.ntCoach ? ` · técnico da seleção ${esc(NT_NAME[st.ntCoach])}` : ""}</div></div>
+      <div class="crover">${ring(overall, 64)}<small>Geral</small></div></div></div>
+    <div class="card"><div class="h">Avaliações</div><div class="crev">${ev.map(([l, v, t]) => { const col = v >= 65 ? "var(--up)" : v >= 40 ? "#e0a100" : "var(--down)"; return `<div class="crrow"><div class="crl"><b>${l}</b><span style="color:${col}">${Math.round(v)}%</span></div><div class="crbar"><i style="width:${Math.max(3, Math.min(100, v))}%;background:${col}"></i></div><small class="mute">${t}</small></div>`; }).join("")}</div></div>
+    <div class="card"><div class="h">Números da carreira</div><div class="crnums">
+      ${[["Jogos", C.j], ["Vitórias", C.v], ["Empates", C.e], ["Derrotas", C.d], ["Aproveit.", apr + "%"], ["Gols pró", C.gp], ["Gols contra", C.gc], ["Títulos", titles.length]].map(([l, v]) => `<div><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+      ${C.bigWin && C.bigWin.d > 0 ? `<p class="mute" style="margin:8px 0 0">Maior vitória: ${C.bigWin.txt} (${C.bigWin.season})</p>` : ""}</div>
+    <div class="card"><div class="h">🏆 Títulos e conquistas</div>${T.length ? `<div class="crlist">${T.slice().reverse().map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}${t.club ? " · " + esc(club(t.club) ? club(t.club).name : "") : ""}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum título ainda. As conquistas aparecem aqui ao fim de cada temporada.</p>`}</div>
+    <div class="card"><div class="h">🎖️ Prêmios</div>${A.length ? `<div class="crlist">${A.map(t => `<div class="cri"><span class="ic">${t.ic}</span><span><b>${esc(t.t)}</b><small class="mute">${t.season}</small></span></div>`).join("")}</div>` : `<p class="mute" style="margin:0">Ganhe títulos, acessos ou faça uma campanha invicta para receber prêmios.</p>`}</div>
+    <div class="card"><div class="h">Trajetória</div><div class="crlist">
+      <div class="cri"><span class="ic">${badge(c, 26)}</span><span><b>${st.season} · ${esc(c.name)}</b><small class="mute">${esc(divFull(c.div))} · em andamento${C.seasons && C.seasons[st.season] ? ` · ${C.seasons[st.season].v}V ${C.seasons[st.season].e}E ${C.seasons[st.season].d}D` : ""}</small></span></div>
+      ${hist.map(x => { const S = C.seasons && C.seasons[x.season], cl = club(x.user); return `<div class="cri"><span class="ic">${cl ? badge(cl, 26) : ""}</span><span><b>${x.season} · ${esc(cl ? cl.name : "")}</b><small class="mute">${x.pos}º na ${esc(divFull(x.div))}${S ? ` · ${S.v}V ${S.e}E ${S.d}D` : ""}</small></span></div>`; }).join("")}
+      ${(st.career || []).map(x => `<div class="cri"><span class="ic">🚪</span><span><b>Saiu do ${esc(x.club)}</b><small class="mute">${x.until}, rodada ${x.round}</small></span></div>`).join("")}</div></div>`;
+}
