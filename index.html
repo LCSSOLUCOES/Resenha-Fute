@@ -258,6 +258,10 @@ b.rgood{color:#1f9d55}b.rmid{color:inherit}b.rbad{color:#d64545}
 .selbar:not(.idle) .row{flex-wrap:nowrap!important;overflow-x:auto;gap:5px!important;scrollbar-width:none}.selbar:not(.idle) .row::-webkit-scrollbar{display:none}
 .selbar:not(.idle) button{min-height:28px!important;font-size:11.5px!important;padding:0 9px!important;white-space:nowrap;background:rgba(255,255,255,.1)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:8px}
 .selbar:not(.idle) button.gold,.selbar:not(.idle) button:first-child{background:#ffd400!important;color:#111!important;border-color:transparent!important}
+.tok .lmk{position:absolute;top:-4px;left:calc(50% - 32px);z-index:2;font-weight:900;line-height:1}
+.tok .lmk.inj{background:#e53935;color:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:14px;box-shadow:0 0 0 2px #fff}
+.tok .lmk.knock{font-size:15px}.tok .lmk.yel{width:11px;height:15px;background:#ffd400;border-radius:2px;box-shadow:0 0 0 1px #0006}
+.tbar.dk .tsel{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}.tbar.dk .tsel b{color:#fff}.tbar.dk .tsel small{color:rgba(255,255,255,.65)}.tbar.dk .tsel:first-child{background:#ffd400}.tbar.dk .tsel:first-child b,.tbar.dk .tsel:first-child small,.tbar.dk .tsel:first-child::after{color:#111}
 </style>
 </head>
 <body>
@@ -3841,14 +3845,16 @@ function openTactics(msg) {
   $("mtac").innerHTML = `<div class="tacgrid">
     <div class="ttop"><div class="htbanner">${ht ? "INTERVALO · " : `${m.min}' · `}${score}</div></div>
     <div class="tgobar"><button class="gold tgo" data-go="1">${ht ? "Começar o 2º tempo" : "Voltar ao jogo"}</button>${out ? '<button class="ghost tcx" data-cx="1" style="color:#fff">Cancelar</button>' : ""}</div>
-    <div class="tctl"><label>Formação base <select id="tform"><option value="">—</option>${Object.keys(FORMATIONS).map(k => `<option>${k}</option>`).join("")}</select></label>
-      <label>Postura <select id="tpost">${Object.entries(POSTURES).map(([k, v]) => `<option value="${k}" ${k === s.post ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+    <div class="tctl">
       ${(() => { const cur = { capSet: s.cap, penSet: (penTaker(st, m, st.userClub) || {}).id, fkSet: (fkTaker(st, m, st.userClub) || {}).id }, o = k => s.on.map(id => `<option value="${id}" ${cur[k] === id ? "selected" : ""}>${esc(st.players[id].n)}</option>`).join("");
         return `<label>© Capitão <select data-mrole="capSet">${o("capSet")}</select></label><label>⚽ Pênaltis <select data-mrole="penSet">${o("penSet")}</select></label><label>🎯 Faltas <select data-mrole="fkSet">${o("fkSet")}</select></label>`; })()}
-      <label>Estilo <select id="tsty">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${k === s.sty ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label>Marcação <select id="tmark">${Object.entries(MARKINGS).map(([k, v]) => `<option value="${k}" ${k === s.mark ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <span class="subsleft">Substituições: <b>${s.subs}</b></span></div>
-    <div class="tcol tmid"><div class="subh">Em campo · ${formationName(roles)}</div>${tacticPitch(s.on, s.pos, c, out, "dark")}
+    <div class="tcol tmid"><div class="tbar dk">
+      <label class="tsel"><small>Formação</small><b>${formationName(roles)}</b><select id="tform"><option value="">Escolher…</option>${Object.keys(FORMATIONS).map(k => `<option>${k}</option>`).join("")}</select></label>
+      <label class="tsel"><small>Estilo</small><b>${esc(STYLES[s.sty || "eq"])}</b><select id="tsty">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}" ${k === s.sty ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="tsel"><small>Postura</small><b>${esc(POSTURES[s.post || "eq"])}</b><select id="tpost">${Object.entries(POSTURES).map(([k, v]) => `<option value="${k}" ${k === s.post ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="tsel"><small>Marcação</small><b>${esc(MARKINGS[s.mark || "mod"])}</b><select id="tmark">${Object.entries(MARKINGS).map(([k, v]) => `<option value="${k}" ${k === s.mark ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="tsel"><small>Jogadas</small><b>${esc(SIDES[s.side || "todos"])}</b><select id="tside">${Object.entries(SIDES).map(([k, v]) => `<option value="${k}" ${k === (s.side || "todos") ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>${tacticPitch(s.on, s.pos, c, out, "dark")}
       <p class="hint">${out ? `${playerInfoLine(P(out))}Sai <b>${esc(P(out).n)}</b>: toque em quem entra, no banco.` : esc(msg) + " Clique em quem sai; arraste para mudar posições."}</p></div>
     <div class="tcol tbench">${(() => { const outs = m.ev.filter(e => e.c === st.userClub && e.t === "red").map(e => P(e.p)).filter(Boolean); return outs.length ? `<div class="subh">Expulso${outs.length > 1 ? "s" : ""}</div><div class="sentoff">${outs.map(p => `<span>${shirtSVG(c, p, 34)}<b>${esc(p.n)}</b></span>`).join("")}</div>` : ""; })()}<div class="subh">Banco de reservas (${s.bench.length})</div><div class="benchlist">${s.bench.map(id => { const p = P(id);
         return `<button class="bp" data-in="${id}" ${!out || s.subs <= 0 ? "disabled" : ""}>${shirtSVG(c, p, 36)}${posTag(p.p)}<span><b>${esc(p.n)}</b><small>força ${p.f} · <span class="${condCls(p)}">${cond(p)}%</span> · ${p.a} anos · pé ${footShort(p)}${p.tr && p.tr.length ? " · " + esc(p.tr.join(", ")) : ""}</small></span></button>`; }).join("") || '<p class="hint">Banco vazio.</p>'}</div>
@@ -3858,9 +3864,10 @@ function openTactics(msg) {
   $("match").classList.add("mfull");
   $("mtac").style.display = "block"; $("match").scrollTop = keepY; if (again) window.scrollTo(0, keepW);
   $("tform").onchange = e => { if (!e.target.value) return; s.form = e.target.value; s.pos = defaultPositions(st, s.on, s.form); recalc(st, m); openTactics("Formação aplicada."); };
-  $("tpost").onchange = e => { s.post = e.target.value; recalc(st, m); };
+  $("tpost").onchange = e => { s.post = e.target.value; recalc(st, m); openTactics(`Postura: ${POSTURES[s.post]}.`); };
+  $("tside").onchange = e => { s.side = e.target.value; recalc(st, m); openTactics(`Jogadas: ${SIDES[s.side]}.`); };
   $("tsty").onchange = e => { s.sty = e.target.value; recalc(st, m); openTactics(`Estilo: ${STYLES[s.sty]}. ${STYLE_INFO[s.sty]}`); };
-  $("tmark").onchange = e => { s.mark = e.target.value; recalc(st, m); };
+  $("tmark").onchange = e => { s.mark = e.target.value; recalc(st, m); openTactics(`Marcação: ${MARKINGS[s.mark]}.`); };
   $("mtac").querySelectorAll("[data-mrole]").forEach(x => x.onchange = () => { s[x.dataset.mrole] = x.value ? +x.value : null; recalc(st, m); });
   bindPitch($("mtac"), (id, x, y) => { s.pos[id] = { x, y }; recalc(st, m); openTactics("Posição alterada."); }, id => { live.out = live.out === id ? null : id; openTactics(live.out ? "Escolha quem entra." : "Seleção cancelada."); },
     (a, b) => { const t = s.pos[a]; s.pos[a] = s.pos[b]; s.pos[b] = t; recalc(st, m); openTactics(`${P(a).n} e ${P(b).n} trocaram de posição.`); });
@@ -4230,12 +4237,18 @@ function gameNames(ids) {
   ids.forEach(id => { const p = st.players[id]; if (p && cnt[m[id]] > 1 && m[id] !== p.n) { const w = p.n.split(/\s+/).filter(x => !NM_LOW.test(x)); m[id] = w[0] + " " + w[w.length - 1]; } });
   return m;
 }
+// marcas do jogo em andamento: ✚ lesionado, 🟨 amarelo
+function liveMarks() {
+  const mk = {}; if (!live || !live.m || live.m.done) return mk;
+  live.m.ev.forEach(e => { if (e.t === "inj") mk[e.p] = "inj"; else if (e.t === "knock" && mk[e.p] !== "inj") mk[e.p] = "knock"; else if (e.t === "yellow" && !mk[e.p]) mk[e.p] = "yel"; });
+  return mk;
+}
 function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
-  const P = id => st.players[id], GN = gameNames(ids);
+  const P = id => st.players[id], GN = gameNames(ids), LM = liveMarks();
   return `<div class="tpitch ${extraCls}"><div class="zone za">Ataque</div><div class="zone zm">Meio</div><div class="zone zd">Defesa</div><i class="box b1"></i><i class="box b2"></i>
     ${(vac || []).map((v, i) => { const r = roleAt(v.x, v.y), p = P(v.p); return `<div class="tok vacslot" data-vac="${i}" style="left:${v.x}%;top:${v.y}%" title="Posição vaga${p ? `: ${esc(p.n)} está fora` : ""}. Toque para escolher quem entra."><span class="vacshirt">${POS_NAME[r]}</span><span>Vago</span><small>${p ? esc(p.n.split(" ").slice(-1)[0]) + " fora" : ROLE_NAME[r]}</small></div>`; }).join("")}
     ${ids.map(id => { const p = P(id), q = pos[id] || { x: 50, y: 50 }, r = roleAt(q.x, q.y), off = r !== p.p;
-      return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span class="tn">${esc(GN[id])}</span><small><b class="tp tp${r}">${POS_NAME[r]}${off ? "*" : ""}</b>${p.f}</small><i class="cbar" title="Condição ${cond(p)}%"><i class="${condCls(p)}" style="width:${cond(p)}%"></i></i></div>`; }).join("")}</div>`;
+      return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${LM[id] === "inj" ? '<span class="lmk inj" title="Lesionado no jogo">✚</span>' : LM[id] === "knock" ? '<span class="lmk knock" title="Sentiu uma pancada">🩹</span>' : LM[id] === "yel" ? '<span class="lmk yel" title="Amarelo neste jogo"></span>' : ""}${shirtSVG(c, p, 46)}<span class="tn">${esc(GN[id])}</span><small><b class="tp tp${r}">${POS_NAME[r]}${off ? "*" : ""}</b>${p.f}</small><i class="cbar" title="Condição ${cond(p)}%"><i class="${condCls(p)}" style="width:${cond(p)}%"></i></i></div>`; }).join("")}</div>`;
 }
 // arrastar no campinho: move o jogador; um toque sem arrastar conta como clique
 function bindPitch(root, onMove, onClick, onSwap) {
@@ -5473,7 +5486,7 @@ function ageTd(p) { return p.v ? `<td class="n">—</td>` : p.a >= OLD_AGE ? `<t
 function playerInfoLine(p) {
   const f = footOf(p), pe = f === "Destro" ? "Direito" : f === "Canhoto" ? "Esquerdo" : "Os dois";
   return `<div class="pinfo2"><div class="pi-top">${posTag(p.p)} <b>${esc(p.n)}</b><span class="pi-f">${p.f}</span></div>
-    <div class="pi-row"><span>💪 ${cond(p)}%</span><span>🎂 ${p.a} anos</span>${p.v ? "" : `<span>🦶 ${pe}</span>`}${p.inj ? `<span class="pi-bad">✚ lesionado ${p.inj} rod.</span>` : ""}${p.sus ? '<span class="pi-bad">🟥 suspenso</span>' : ""}</div>
+    <div class="pi-row"><span>💪 ${cond(p)}%</span><span>🎂 ${p.a} anos</span>${p.v ? "" : `<span>🦶 ${pe}</span>`}${p.inj ? `<span class="pi-bad">✚ lesionado ${p.inj} rod.</span>` : liveMarks()[p.id] === "inj" ? '<span class="pi-bad">✚ machucou neste jogo: troque-o</span>' : ""}${liveMarks()[p.id] === "yel" ? '<span class="pi-bad" style="color:#e0a100">🟨 já tem amarelo</span>' : ""}${p.sus ? '<span class="pi-bad">🟥 suspenso</span>' : ""}</div>
     ${(p.tr || []).length ? `<div class="pi-tr">${p.tr.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : '<div class="pi-tr"><span class="mute">sem qualidade especial</span></div>'}</div>`;
 }
 function footShort(p) { const f = footOf(p); return `<span title="Chuta com o pé ${f === "Destro" ? "direito" : f === "Canhoto" ? "esquerdo" : "direito e o esquerdo"}">${f === "Destro" ? "Dir." : f === "Canhoto" ? "Esq." : "Ambos"}</span>`; }
@@ -6639,7 +6652,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "185817394293253";
+const APP_VER = "107922541252438";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {
