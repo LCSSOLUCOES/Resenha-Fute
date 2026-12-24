@@ -1304,11 +1304,15 @@ function cond(p) { return p.cond == null ? 100 : p.cond; }
 function condFactor(p) { return 0.78 + 0.22 * cond(p) / 100; }
 function mor(p) { return p.mor == null ? 70 : p.mor; }
 function effF(p) { return p.f * condFactor(p) * (0.96 + 0.08 * mor(p) / 100) + (p.afast ? -30 : 0); }
+// desgaste de um jogo inteiro pela idade: jovem cansa pouco, veterano cansa mais
+function ageDrain(a) { return a <= 23 ? 8 : a <= 28 ? 9 : a <= 31 ? 11 : a <= 33 ? 13 : 15; }
+// recuperação pela idade: jovem volta mais rápido
+function ageRec(a) { return a <= 23 ? 1.15 : a <= 29 ? 1 : a <= 32 ? 0.9 : 0.8; }
 function drainMatch(st, m) {
   const mins = {}; m.played.forEach(id => { mins[id] = 90; });
   m.ev.forEach(e => { if (e.t === "sub") { mins[e.p] = Math.max(0, 90 - e.m); mins[e.p2] = Math.min(mins[e.p2] ?? 90, e.m); } if ((e.t === "red" || e.t === "inj") && mins[e.p] != null) mins[e.p] = Math.min(mins[e.p], e.m); });
   for (const [id, mn] of Object.entries(mins)) { const p = st.players[id]; if (!p || p.v) continue;
-    const s = m.S[p.club], mark = s ? s.mark : "mod", base = 13 + (p.a > 30 ? 3 : 0) + (p.a > 33 ? 2 : 0) + (mark === "duro" ? 3 : mark === "leve" ? -2 : 0) + (s && s.post === "of" ? 1.5 : 0) - (p.p === "G" ? 7 : 0);
+    const s = m.S[p.club], mark = s ? s.mark : "mod", base = ageDrain(p.a) + (mark === "duro" ? 2.5 : mark === "leve" ? -1.5 : 0) + (s && s.post === "of" ? 1 : 0) - (p.p === "G" ? 6 : 0);
     p.cond = clamp(Math.round(cond(p) - base * mn / 90), 20, 100); if (mn > 0) p.lastPlayed = st.round; }
 }
 // moral de cada jogador dos clubes dos técnicos: joga e vai bem → sobe; encosta no banco → reclama
@@ -1457,7 +1461,7 @@ function recoverRound(st) {
   for (const p of Object.values(st.players)) { if (p.v || p.cond == null || p.cond >= 100) continue;
     // recupera mais quanto mais cansado está; quem não jogou na rodada descansa e ganha um extra; CT e departamento médico ajudam
     const M = p.club && mgrData(st, p.club), base = M && M.inv ? 8.5 + (M.inv.ct || 1) * 1.0 + (M.inv.dm || 1) * 0.5 : 10;
-    const rest = p.lastPlayed === st.lastRound ? 0 : 10, rec = base + 0.3 * (100 - p.cond) + rest;
+    const rest = p.lastPlayed === st.lastRound ? 0 : 10, rec = (base + 0.3 * (100 - p.cond)) * ageRec(p.a) + rest;
     p.cond = Math.min(100, Math.round(p.cond + rec)); if (p.cond >= 100) delete p.cond; }
 }
 function bestLineup(st, clubId, formation) {
