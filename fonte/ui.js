@@ -892,12 +892,27 @@ function shirtSVG(c, p, size = 46) {
 }
 // ---------- Campinho com posicionamento livre ----------
 const ROLE_NAME = { G: "Goleiro", L: "Lateral", Z: "Zagueiro", M: "Meio-campo", F: "Atacante" };
+// nome de jogo no campinho: nomes curtos ficam como estão; nome de registro longo vira o primeiro nome
+// ("Fulano de Tal" vira "Tal"); se dois ficarem iguais, acrescenta o último sobrenome
+const NM_LOW = /^(de|da|do|dos|das|e|di|del|van|von|y)$/i;
+function gameName(n) {
+  const w = String(n || "").trim().split(/\s+/);
+  if (w.length <= 2) return n;
+  if (w.length === 3 && NM_LOW.test(w[1])) return w[2];
+  return w[0];
+}
+function gameNames(ids) {
+  const m = {}, cnt = {};
+  ids.forEach(id => { const p = st.players[id]; if (p) { m[id] = gameName(p.n); cnt[m[id]] = (cnt[m[id]] || 0) + 1; } });
+  ids.forEach(id => { const p = st.players[id]; if (p && cnt[m[id]] > 1 && m[id] !== p.n) { const w = p.n.split(/\s+/).filter(x => !NM_LOW.test(x)); m[id] = w[0] + " " + w[w.length - 1]; } });
+  return m;
+}
 function tacticPitch(ids, pos, c, sel, extraCls = "", vac) {
-  const P = id => st.players[id];
+  const P = id => st.players[id], GN = gameNames(ids);
   return `<div class="tpitch ${extraCls}"><div class="zone za">Ataque</div><div class="zone zm">Meio</div><div class="zone zd">Defesa</div><i class="box b1"></i><i class="box b2"></i>
     ${(vac || []).map((v, i) => { const r = roleAt(v.x, v.y), p = P(v.p); return `<div class="tok vacslot" data-vac="${i}" style="left:${v.x}%;top:${v.y}%" title="Posição vaga${p ? `: ${esc(p.n)} está fora` : ""}. Selecione um jogador e clique aqui."><span class="vacshirt">${POS_NAME[r]}</span><span>Vago</span><small>${p ? esc(p.n.split(" ").slice(-1)[0]) + " fora" : ROLE_NAME[r]}</small></div>`; }).join("")}
     ${ids.map(id => { const p = P(id), q = pos[id] || { x: 50, y: 50 }, r = roleAt(q.x, q.y), off = r !== p.p;
-      return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span class="tn${p.n.length > 18 ? " lg" : ""}">${esc(p.n)}</span><small>${POS_NAME[r]}${off ? "*" : ""} · ${p.f}</small></div>`; }).join("")}</div>`;
+      return `<div class="tok ${q.y > 82 ? "up" : ""} ${id === sel ? "sel" : ""} ${off ? "off" : ""} ${available(p) ? "" : "unav"}" data-tok="${id}" style="left:${q.x}%;top:${q.y}%" title="${esc(p.n)} · joga como ${ROLE_NAME[r]}">${shirtSVG(c, p, 46)}<span class="tn${GN[id].length > 18 ? " lg" : ""}">${esc(GN[id])}</span><small>${POS_NAME[r]}${off ? "*" : ""} · ${p.f}</small></div>`; }).join("")}</div>`;
 }
 // arrastar no campinho: move o jogador; um toque sem arrastar conta como clique
 function bindPitch(root, onMove, onClick, onSwap) {
