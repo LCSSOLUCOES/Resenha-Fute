@@ -1814,8 +1814,6 @@ function mor(p) { return p.mor == null ? 70 : p.mor; }
 function effF(p) { return p.f * condFactor(p) * (0.96 + 0.08 * mor(p) / 100) + (p.afast ? -30 : 0); }
 // desgaste de um jogo inteiro pela idade: jovem cansa pouco, veterano cansa mais
 function ageDrain(a) { return a <= 23 ? 8 : a <= 28 ? 9 : a <= 31 ? 11 : a <= 33 ? 13 : 15; }
-// recuperação pela idade: jovem volta mais rápido
-function ageRec(a) { return a <= 23 ? 1.15 : a <= 29 ? 1 : a <= 32 ? 0.9 : 0.8; }
 function drainMatch(st, m) {
   const mins = {}; m.played.forEach(id => { mins[id] = 90; });
   m.ev.forEach(e => { if (e.t === "sub") { mins[e.p] = Math.max(0, 90 - e.m); mins[e.p2] = Math.min(mins[e.p2] ?? 90, e.m); } if ((e.t === "red" || e.t === "inj") && mins[e.p] != null) mins[e.p] = Math.min(mins[e.p], e.m); });
@@ -1965,12 +1963,17 @@ function punishPlayer(st, pid, kind) {
   const fk = k => k >= 1000 ? "R$ " + (k / 1000).toFixed(1).replace(".", ",") + " mi" : "R$ " + k + " mil";
   const msg = `${F[2]}: ${p.n}${fine ? ` (${fk(fine)} para o caixa)` : ""}.`; st.news.unshift(msg); return { ok: true, msg };
 }
+// recuperação entre uma rodada e outra: tira uma parte do cansaço (k) mais um tanto fixo (fl), pela idade.
+// Jogo inteiro e nada mais: até 23 anos volta 100%, 24-28 ~99%, 29-31 ~98-99%, 32-33 ~98%, 34+ ~97%.
+// Quem não jogou descansa: recupera bem mais (de 70% volta a 100% em uma ou duas rodadas).
+function ageRecK(a) { return a <= 23 ? [0.85, 5] : a <= 28 ? [0.82, 2] : a <= 31 ? [0.78, 2] : a <= 33 ? [0.78, 2.5] : [0.75, 2.5]; }
 function recoverRound(st) {
   for (const p of Object.values(st.players)) { if (p.v || p.cond == null || p.cond >= 100) continue;
-    // recupera mais quanto mais cansado está; quem não jogou na rodada descansa e ganha um extra; CT e departamento médico ajudam
-    const M = p.club && mgrData(st, p.club), base = M && M.inv ? 12 + (M.inv.ct || 1) * 1.2 + (M.inv.dm || 1) * 0.6 : 14;
-    const rest = p.lastPlayed === st.lastRound ? 0 : 10, rec = (base + 0.35 * (100 - p.cond)) * ageRec(p.a) + rest;
-    p.cond = Math.min(100, Math.round(p.cond + rec)); if (p.cond >= 100) delete p.cond; }
+    const M = p.club && mgrData(st, p.club), inv = M && M.inv, rest = p.lastPlayed !== st.lastRound;
+    let [k, fl] = ageRecK(p.a); fl += inv ? ((inv.ct || 1) - 1) * 0.5 + ((inv.dm || 1) - 1) * 0.3 : 0.5;
+    if (rest) { k = Math.min(0.95, k + 0.2); fl += 5; }
+    const d = Math.max(0, (100 - p.cond) * (1 - k) - fl);
+    p.cond = Math.round(100 - d); if (p.cond >= 100) delete p.cond; }
 }
 function bestLineup(st, clubId, formation) {
   const f = FORMATIONS[formation] || FORMATIONS["4-4-2"];
@@ -2120,6 +2123,15 @@ function createMatch(st, h, a, ko, comp) {
   m.unavail = [h, a].flatMap(id => st.clubs[id].pids.filter(pid => st.players[pid].sus > 0));
   m.comp = comp; recalc(st, m); return m;
 }
+// cansaço durante o jogo: depois dos 55 minutos em campo o veterano rende menos; até 23 anos quase não cai.
+// Quem entrou no segundo tempo está com as pernas novas.
+function ageFade(a) { return a <= 23 ? 0.15 : a <= 28 ? 0.5 : a <= 31 ? 1 : a <= 33 ? 1.6 : 2.3; }
+function matchFade(st, m, s, cid) {
+  if (!m.min || m.min < 56 || !s.on.length) return 0; const inAt = {};
+  m.ev.forEach(e => { if (e.t === "sub" && e.c === cid) inAt[e.p] = e.m; });
+  let sum = 0; s.on.forEach(id => { const p = st.players[id]; if (!p) return; const played = m.min - (inAt[id] || 0); sum += ageFade(p.a) * Math.min(1.4, Math.max(0, played - 55) / 35) * (p.p === "G" ? 0.3 : 1) * (1.15 - cond(p) / 100 * 0.3); });
+  return Math.round(sum / s.on.length * 100) / 100;
+}
 function recalc(st, m) {
   const sh = m.S[m.h], sa = m.S[m.a];
   const str = s => s.pos ? teamStrengthRoles(st, s.on, rolesFromPos(s.pos, s.on), s.post, s.out) : teamStrength(st, s.on, s.form, s.post, s.out);
@@ -2128,6 +2140,7 @@ function recalc(st, m) {
   const moral = s => { const M = s.user && mgrData(st, s.id); return M && M.mood ? (M.mood.elenco - 55) / 25 + ((M.inv && M.inv.tec) || 1) * 0.35 - 0.35 : 0; }; [[th, sh], [ta, sa]].forEach(([t, s]) => { const b = moral(s); t.att += b; t.def += b; t.mid += b; });
   [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const cap = s.capSet && s.on.includes(s.capSet) ? s.capSet : captainOf(st, cid, s.on); s.cap = cap; if (cap) { const b = 0.6 + ((st.players[cap].tr || []).includes("Liderança") ? 0.6 : 0); t.att += b; t.def += b; t.mid += b; } });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const M = s.user && mgrData(st, s.id); if (M && M.mode === "presidente" && M.coachP) { const b = (M.coachP.q - 3) * 0.6; t.att += b; t.def += b; t.mid += b; } else if (M && M.mode === "presidente") { t.att -= 1.5; t.def -= 1.5; t.mid -= 1.5; } });
+  [[th, sh, m.h], [ta, sa, m.a]].forEach(([t, s, cid]) => { const f = matchFade(st, m, s, cid); t.att -= f; t.def -= f; t.mid -= f; s.fade = f; });
   [[th, sh], [ta, sa]].forEach(([t, s]) => { const f = styleFx(st, s, s.sty); t.att += f.att; t.def += f.def; t.mid += f.mid; s.sfx = f; });
   m.th = th; m.ta = ta;
   const refl = s => s.on.some(id => st.players[id].p === "G" && (st.players[id].tr || []).includes("Reflexo")) ? 0.95 : 1;
@@ -2149,7 +2162,7 @@ function autoSub(st, m, clubId, outId) {
   s.on = s.on.filter(x => x !== outId); s.out++; if (s.pos) delete s.pos[outId]; recalc(st, m); return false;
 }
 function stepMinute(st, m, live) {
-  if (m.done) return; m.min++;
+  if (m.done) return; m.min++; if (m.min === 60 || m.min === 70 || m.min === 80 || m.min === 100) recalc(st, m);
   { const mh = m.th ? m.th.mid : 60, ma = m.ta ? m.ta.mid : 60, ph = (m.S[m.h].post === "of" ? 0.03 : m.S[m.h].post === "def" ? -0.03 : 0) - (m.S[m.a].post === "of" ? 0.03 : m.S[m.a].post === "def" ? -0.03 : 0) + ((m.S[m.h].sfx || {}).pos || 0) - ((m.S[m.a].sfx || {}).pos || 0);
     let p = clamp(0.5 + (mh - ma) / 80 + ph + 0.02 + rnd(-0.06, 0.06), 0.25, 0.75); m.stats[m.h].posse += p; m.stats[m.a].posse += 1 - p; }
   for (const id of [m.h, m.a]) {
@@ -6557,7 +6570,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "104974845241465";
+const APP_VER = "2334058319030";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {
