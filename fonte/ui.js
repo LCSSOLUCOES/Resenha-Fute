@@ -249,7 +249,11 @@ function vInicio() {
       <div class="fx"><div class="tm clk" data-club="${h}">${badge(club(h), 60)}${esc(club(h).name)}${clubPosTag(h)}</div><div class="vs">×</div><div class="tm clk" data-club="${a}">${badge(club(a), 60)}${esc(club(a).name)}${clubPosTag(a)}</div></div>`;
   let next;
   const ntb = !over && !(typeof ON !== "undefined" && ON && ON.code) && ntBreakDue(st);
-  if (ntb) next = ntBreakCard();
+  if (st.preseason) next = `<div class="h">🗓️ Período de transferências · semana ${st.preseason.week} de ${st.preseason.of}</div>
+    <p style="margin-top:0">Sem jogos agora: é hora de negociar. Compre, venda e empreste no <b>Mercado</b> e em <b>Ligas/Clubes</b>${isTecnico(st) ? ", ou faça pedidos no <b>Depto. técnico</b>" : ""}. Cada toque avança 7 dias.</p>
+    <div class="psweeks">${Array.from({ length: st.preseason.of }, (_, i) => `<span class="${i + 1 < st.preseason.week ? "done" : i + 1 === st.preseason.week ? "now" : ""}">Sem. ${i + 1}</span>`).join("")}<span class="go">⚽ Temporada ${st.season}</span></div>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="gold" id="pswk">${st.preseason.week >= st.preseason.of ? `⚽ Começar a temporada ${st.season}` : "Avançar 1 semana ▶"}</button></div>`;
+  else if (ntb) next = ntBreakCard();
   else if (over) next = `<div class="h">Temporada encerrada</div><p>Veja o resumo e comece a próxima temporada.</p><button class="gold" id="endbtn">Encerrar temporada ${st.season}</button>`;
   else if (fx) {
     let extra = "";
@@ -279,6 +283,7 @@ function vInicio() {
   $("gotime") && ($("gotime").onclick = e => { e.preventDefault(); tab = "time"; render(); window.scrollTo(0, 0); });
   if (ntb) ntBreakBind();
   careerBind();
+  $("pswk") && ($("pswk").onclick = () => { const r = preseasonWeek(st); save(true); render(); if (r === "start") toast(`Começou a temporada ${st.season}!`); });
   $("playbtn") && ($("playbtn").onclick = () => lineupCheck(() => liveMatch(fx)));
   $("lineupbtn") && ($("lineupbtn").onclick = () => { tab = "elenco"; render(); });
   $("simbtn") && ($("simbtn").onclick = () => { playFixture(st, fx); afterUserGame(); });

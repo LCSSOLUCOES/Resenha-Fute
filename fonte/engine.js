@@ -898,7 +898,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["side", "scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["preseason", "side", "scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1326,6 +1326,7 @@ function endSeason(st) {
   aiMarket(st);
   forEachMgr(st, () => { const el = presidentElection(st); if (el) summary.election = el; });
   st.legacy = false; st.season++; setupSeason(st); forEachMgr(st, () => { st.expected = expectedPos(st, st.userClub); if (!st.mgrs && isCareer(st)) { if (isTecnico(st)) { setBudget(st); boardWorks(st); st.tickets = 1; const c = st.clubs[st.userClub]; c.tk = refTicket(c); c.sp = refSocio(c); } } if (!st.mgrs) sponsorSeason(st); });
+  if (!st.mgrs) st.preseason = { week: 1, of: 4 };
   const me = per[st.mgrs ? st.cur : 0]; Object.assign(summary, { jobOffers: me.jobOffers, leaving: me.leaving, loansBack: me.loansBack });
   return summary;
 }
@@ -1368,8 +1369,11 @@ function injName(e) {
 }
 // ----- Janela de transferências: começo da temporada (rodadas 1 a 7) e meio do ano (rodadas 19 a 24) -----
 const WINDOWS = [[0, 6], [18, 23]];
-function windowOpen(st) { return WINDOWS.some(([a, b]) => st.round >= a && st.round <= b); }
+// mercado aberto o ano todo: compra, venda e empréstimo a qualquer momento
+function windowOpen(st) { return true; }
 function windowInfo(st) {
+  if (st.preseason) return { open: true, txt: `Período de transferências: semana ${st.preseason.week} de ${st.preseason.of}` };
+  if (windowOpen(st)) return { open: true, txt: "Mercado aberto: dá para comprar, vender e emprestar a qualquer momento" };
   if (windowOpen(st)) { const w = WINDOWS.find(([a, b]) => st.round >= a && st.round <= b); return { open: true, txt: `Janela aberta até a rodada ${w[1] + 1}` }; }
   const nx = WINDOWS.find(([a]) => a > st.round); return { open: false, txt: nx ? `Janela fechada: reabre na rodada ${nx[0] + 1}` : "Janela fechada: reabre na próxima temporada" };
 }
@@ -2200,6 +2204,17 @@ function ownAuto(st) { // 1º garante o mínimo (16, com 2 goleiros) com os mais
 }
 
 // ----- Propostas por jogadores do usuário -----
+// período de transferências entre temporadas: só negociação, avançando de 7 em 7 dias
+function preseasonWeek(st) {
+  const P = st.preseason; if (!P) return null;
+  if (st.offer && isTecnico(st)) boardDecideOffer(st, null); // técnico não opinou durante a semana: a diretoria decide
+  if (P.week === 2) aiMarket(st);
+  if (!st.offer) { maybeOffer(st); if (!st.offer && Math.random() < 0.5) maybeOffer(st); }
+  if (isTecnico(st)) { boardFinance(st); boardScout(st); }
+  st.news.unshift(`🗓️ Semana ${P.week} de ${P.of} do período de transferências.`);
+  P.week++; if (P.week > P.of) { st.preseason = null; st.news.unshift(`⚽ Fim do período de transferências: começa a temporada ${st.season}!`); return "start"; }
+  return "week";
+}
 function maybeOffer(st) {
   if (st.offer && st.round > st.offer.until) { st.news.unshift(`A proposta do ${st.clubs[st.offer.club].name} por ${st.players[st.offer.pid]?.n || "jogador"} expirou.`); st.offer = null; }
   if (!st.userClub || st.fired || st.offer || !windowOpen(st) || Math.random() > 0.2) return;
@@ -2698,4 +2713,4 @@ function migrateV2(st) {
   st.expected = expectedPos(st, st.userClub);
 }
 
-if (typeof module !== "undefined") module.exports = { boardDecideOffer, footOf, scoutAdd, scoutCancel, boardScout, careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };
+if (typeof module !== "undefined") module.exports = { preseasonWeek, boardDecideOffer, footOf, scoutAdd, scoutCancel, boardScout, careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };

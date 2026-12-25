@@ -262,6 +262,7 @@ b.rgood{color:#1f9d55}b.rmid{color:inherit}b.rbad{color:#d64545}
 .tok .lmk.inj{background:#e53935;color:#fff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:14px;box-shadow:0 0 0 2px #fff}
 .tok .lmk.knock{font-size:15px}.tok .lmk.yel{width:11px;height:15px;background:#ffd400;border-radius:2px;box-shadow:0 0 0 1px #0006}
 .tbar.dk .tsel{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}.tbar.dk .tsel b{color:#fff}.tbar.dk .tsel small{color:rgba(255,255,255,.65)}.tbar.dk .tsel:first-child{background:#ffd400}.tbar.dk .tsel:first-child b,.tbar.dk .tsel:first-child small,.tbar.dk .tsel:first-child::after{color:#111}
+.psweeks{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}.psweeks span{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--mute)}.psweeks span.done{background:#d8f0e0;color:#1d6b3a;border-color:transparent}.psweeks span.now{background:#ffd400;color:#111;font-weight:800;border-color:transparent}.psweeks span.go{font-weight:700;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -1425,7 +1426,7 @@ function contChampions(st) { const out = {}; ["LIB", "SUL", "UCL", "UEL", "UECL"
 
 // ----- Vários técnicos humanos na mesma carreira -----
 // os dados do técnico ativo ficam no próprio st; os dos outros ficam guardados em st.mgrs[i]
-const MKEYS = ["side", "scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
+const MKEYS = ["preseason", "side", "scout", "_mh", "_lastSale", "finCrisis", "_winsRound", "cst", "fkTaker", "resigned", "coachP", "tBudget", "sponsor", "sponsorOffers", "mandate", "gameOver", "style", "retireReq", "discipline", "captain", "penTaker", "userClub", "coach", "lineup", "bench", "tactic", "vac", "formation", "posture", "marking", "tickets", "inv", "mood", "works", "offer", "board", "news", "roundNews", "roundResults", "lastGate", "expected", "pendingJobs", "neg", "finCur", "fin", "career", "socioDelta", "fired", "mode", "baseOffer"];
 function mgrCount(st) { return st.mgrs ? st.mgrs.length : 1; }
 function useMgr(st, i) {
   if (!st.mgrs || i === st.cur) return;
@@ -1853,6 +1854,7 @@ function endSeason(st) {
   aiMarket(st);
   forEachMgr(st, () => { const el = presidentElection(st); if (el) summary.election = el; });
   st.legacy = false; st.season++; setupSeason(st); forEachMgr(st, () => { st.expected = expectedPos(st, st.userClub); if (!st.mgrs && isCareer(st)) { if (isTecnico(st)) { setBudget(st); boardWorks(st); st.tickets = 1; const c = st.clubs[st.userClub]; c.tk = refTicket(c); c.sp = refSocio(c); } } if (!st.mgrs) sponsorSeason(st); });
+  if (!st.mgrs) st.preseason = { week: 1, of: 4 };
   const me = per[st.mgrs ? st.cur : 0]; Object.assign(summary, { jobOffers: me.jobOffers, leaving: me.leaving, loansBack: me.loansBack });
   return summary;
 }
@@ -1895,8 +1897,11 @@ function injName(e) {
 }
 // ----- Janela de transferências: começo da temporada (rodadas 1 a 7) e meio do ano (rodadas 19 a 24) -----
 const WINDOWS = [[0, 6], [18, 23]];
-function windowOpen(st) { return WINDOWS.some(([a, b]) => st.round >= a && st.round <= b); }
+// mercado aberto o ano todo: compra, venda e empréstimo a qualquer momento
+function windowOpen(st) { return true; }
 function windowInfo(st) {
+  if (st.preseason) return { open: true, txt: `Período de transferências: semana ${st.preseason.week} de ${st.preseason.of}` };
+  if (windowOpen(st)) return { open: true, txt: "Mercado aberto: dá para comprar, vender e emprestar a qualquer momento" };
   if (windowOpen(st)) { const w = WINDOWS.find(([a, b]) => st.round >= a && st.round <= b); return { open: true, txt: `Janela aberta até a rodada ${w[1] + 1}` }; }
   const nx = WINDOWS.find(([a]) => a > st.round); return { open: false, txt: nx ? `Janela fechada: reabre na rodada ${nx[0] + 1}` : "Janela fechada: reabre na próxima temporada" };
 }
@@ -2727,6 +2732,17 @@ function ownAuto(st) { // 1º garante o mínimo (16, com 2 goleiros) com os mais
 }
 
 // ----- Propostas por jogadores do usuário -----
+// período de transferências entre temporadas: só negociação, avançando de 7 em 7 dias
+function preseasonWeek(st) {
+  const P = st.preseason; if (!P) return null;
+  if (st.offer && isTecnico(st)) boardDecideOffer(st, null); // técnico não opinou durante a semana: a diretoria decide
+  if (P.week === 2) aiMarket(st);
+  if (!st.offer) { maybeOffer(st); if (!st.offer && Math.random() < 0.5) maybeOffer(st); }
+  if (isTecnico(st)) { boardFinance(st); boardScout(st); }
+  st.news.unshift(`🗓️ Semana ${P.week} de ${P.of} do período de transferências.`);
+  P.week++; if (P.week > P.of) { st.preseason = null; st.news.unshift(`⚽ Fim do período de transferências: começa a temporada ${st.season}!`); return "start"; }
+  return "week";
+}
 function maybeOffer(st) {
   if (st.offer && st.round > st.offer.until) { st.news.unshift(`A proposta do ${st.clubs[st.offer.club].name} por ${st.players[st.offer.pid]?.n || "jogador"} expirou.`); st.offer = null; }
   if (!st.userClub || st.fired || st.offer || !windowOpen(st) || Math.random() > 0.2) return;
@@ -3225,7 +3241,7 @@ function migrateV2(st) {
   st.expected = expectedPos(st, st.userClub);
 }
 
-if (typeof module !== "undefined") module.exports = { boardDecideOffer, footOf, scoutAdd, scoutCancel, boardScout, careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };
+if (typeof module !== "undefined") module.exports = { preseasonWeek, boardDecideOffer, footOf, scoutAdd, scoutCancel, boardScout, careerStats, seasonRecord, listForSale, cashFlow, wageCheck, shootout, penOrder, fillLineup, fkTaker, resign, regReset, boardWorks, CAREER, COACH_KIND, isPresidente, isCareer, coachMarket, hireCoach, setBudget, careerDraw, sponsorOffers, chooseSponsor, sponsorSeason, presidentElection, ownClubSetup, ownPool, ownPrice, ownSign, ownAuto, regSetup, regHooks, regChampions, isRegKey, lgRoundNo, regInfo, regNames, UF_ADJ, ntDayPlan, ntBreakDue, ntDay, ntEvents, ntOfferRound, ntClubId, ntInject, ntEject, NT_KEYS, ntKeyName, setNTUser: (u) => { NT_USER = u || {}; }, setNTPre: (k, m) => { NT_PRE[k] = m; }, footOf, NT_NAME, NT_CONF, ntSetup, ntSeason, ntEndSeason, ntTable, ntSquad, ntAutoSquad, ntPool, ntStrength, ntRanks, acceptNT, answerNTRenew, declineNT, leaveNT, setNTSquad, ntGoal, reachedTxt, coachRep, aiMarket, rebirth, injName, windowOpen, windowInfo, canPre, preContract, openAuctions, placeBid, auctionRound, auctionable, answerRetire, rescindPlayer, rescindCost, remainingWages, mor, punishPlayer, moraleRound, rateMatch, dispMin, penTaker, captainOf, needET, compOf, loadCards, saveCards, susList, cond, condFactor, effF, seedPower, shuffle, setGoalModel, roundIncome, budgetRisk, heavySalary, OLD_AGE, MKEYS, mgrCount, useMgr, withMgr, forEachMgr, mgrIdx, isHuman, mgrData, humanClubs, addManager, CONT, CONT_NAME, isContKey, contBase, contChampions, contSetup, ccOf, swissRounds, STAD, STAD_KEYS, FAC_KEYS, upInfo, requestUpgrade, gateCalc, refTicket, refSocio, fanbase, socioTarget, socioRevenue, lojaRevenue, popularity, setPrices, initUserClub, playerAsk, playerTerms, stadLevel, stadOf, LG, COUNTRY, REGIONS, WORLD_KEYS, leaguesOf, divFull, divRank, eqDiv, grpOf, worldKeys, isWorldKey, worldChampion, baseKey, isKey, askPrice, evalOffer, executeBuy, evalLoan, executeLoan, returnLoans, INV, TICKET, proIds, baseIds, requestInvestment, requestStadium, workCost, promoteYouth, signYouth, potVisible, youthPot, MARKINGS, STYLES, STYLE_INFO, STYLE_VS, styleVs, aiStyle, matchReport, COMP_NAME, fixturesForRound, pendingUserFixtures, playFixture, finishRound, fxLabel, koOpts, userKOStatus, koWinners, lastIndex, roleAt, rolesFromPos, formationName, defaultPositions, teamStrengthRoles, POS_ORDER, POS_LONG, TRAITS, BENCH_SIZE, autoBench, DIVS, DIV_NAME, FORMATIONS, POSTURES, POS_NAME, MAX_SUBS, newState, playRound, createMatch, stepMinute, doSub, autoSub, recalc, quickMatch, simulateMatch, userFixture, table, zones, scorers, seasonOver, endSeason, buyPlayer, sellPlayer, renewPlayer, renewCost, answerOffer, takeJob, getLineup, bestLineup, teamStrength, replaceSquad, parseImport, fmtMoney, weeklyWages, expectedPos, userPos, migrate, available };
 
 </script>
 <script>
@@ -3480,7 +3496,11 @@ function vInicio() {
       <div class="fx"><div class="tm clk" data-club="${h}">${badge(club(h), 60)}${esc(club(h).name)}${clubPosTag(h)}</div><div class="vs">×</div><div class="tm clk" data-club="${a}">${badge(club(a), 60)}${esc(club(a).name)}${clubPosTag(a)}</div></div>`;
   let next;
   const ntb = !over && !(typeof ON !== "undefined" && ON && ON.code) && ntBreakDue(st);
-  if (ntb) next = ntBreakCard();
+  if (st.preseason) next = `<div class="h">🗓️ Período de transferências · semana ${st.preseason.week} de ${st.preseason.of}</div>
+    <p style="margin-top:0">Sem jogos agora: é hora de negociar. Compre, venda e empreste no <b>Mercado</b> e em <b>Ligas/Clubes</b>${isTecnico(st) ? ", ou faça pedidos no <b>Depto. técnico</b>" : ""}. Cada toque avança 7 dias.</p>
+    <div class="psweeks">${Array.from({ length: st.preseason.of }, (_, i) => `<span class="${i + 1 < st.preseason.week ? "done" : i + 1 === st.preseason.week ? "now" : ""}">Sem. ${i + 1}</span>`).join("")}<span class="go">⚽ Temporada ${st.season}</span></div>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="gold" id="pswk">${st.preseason.week >= st.preseason.of ? `⚽ Começar a temporada ${st.season}` : "Avançar 1 semana ▶"}</button></div>`;
+  else if (ntb) next = ntBreakCard();
   else if (over) next = `<div class="h">Temporada encerrada</div><p>Veja o resumo e comece a próxima temporada.</p><button class="gold" id="endbtn">Encerrar temporada ${st.season}</button>`;
   else if (fx) {
     let extra = "";
@@ -3510,6 +3530,7 @@ function vInicio() {
   $("gotime") && ($("gotime").onclick = e => { e.preventDefault(); tab = "time"; render(); window.scrollTo(0, 0); });
   if (ntb) ntBreakBind();
   careerBind();
+  $("pswk") && ($("pswk").onclick = () => { const r = preseasonWeek(st); save(true); render(); if (r === "start") toast(`Começou a temporada ${st.season}!`); });
   $("playbtn") && ($("playbtn").onclick = () => lineupCheck(() => liveMatch(fx)));
   $("lineupbtn") && ($("lineupbtn").onclick = () => { tab = "elenco"; render(); });
   $("simbtn") && ($("simbtn").onclick = () => { playFixture(st, fx); afterUserGame(); });
@@ -6660,7 +6681,7 @@ function venueInfo(fx) {
   return `<div class="venue">${where} · ${esc(stadiumName(H))} · público estimado <b>${pub}</b> de ${cap}${money_}${home ? "" : ` <span class="mute">(a renda fica com o ${esc(H.short)})</span>`}</div>`;
 }
 // ---------- Aviso de versão nova (no site, quem está com o jogo aberto recebe a atualização) ----------
-const APP_VER = "199553828314287";
+const APP_VER = "87960686736216";
 function checkUpdate() {
   if (!/^https?:/.test(location.protocol) || /claude|anthropic|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => {
